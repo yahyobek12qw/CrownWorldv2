@@ -754,6 +754,8 @@ export class MapView {
     const at = new Map<number, { x: number; y: number }>();
     let moved = 0, downAt = 0, pinch = 0;
     const pos = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    // Telefonda brauzer bosishdan keyin yana "click" yuboradi: u endi ochilgan oynadagi tugmaga tushib qolmasin
+    on(el, 'touchend', (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     on(el, 'contextmenu', (e: MouseEvent) => e.preventDefault());
     on(el, 'pointerdown', (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId);

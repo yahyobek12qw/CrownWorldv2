@@ -278,7 +278,7 @@ export function CityCard({ client, city, close }: { client: Client; city: City; 
           <span><b>{q.name}</b><small>{client.nations[q.owner]?.name}, {q.back ? 'qaytmoqda' : "yo'lda"}</small></span>
           <em className="good">+{q.gold}</em>
         </div>
-      )) : <p className="note">Hozir karvon yo'q. Yaqin atrofda urushda bo'lmagan shahar kerak: yana bir shahar quring yoki qo'shni bilan tinch turing.</p>}
+      )) : <p className="note">Hozir yo'lda karvon yo'q. Biroz kuting. Baribir chiqmasa, yaqin atrofda urushda bo'lmagan shahar kerak: yana shahar quring yoki qo'shni bilan yarashing.</p>}
     </Panel>
   );
 }
