@@ -8,7 +8,7 @@ const world = generateWorld(opt.seed, opt.size, opt.type);
 const fresh = () => new Sim(world, structuredClone(opt));
 const run = (s: Sim, sec: number) => { for (let i = 0; i < sec * 10; i++) s.step(); };
 const freeCell = (s: Sim) => {
-  for (let c = 200 * 640 + 200; ; c++) if (s.terrain[c] && s.terrain[c] < 4 && !s.s.owner[c]) return c;
+  for (let c = 200 * s.w + 200; ; c++) if (s.terrain[c] && s.terrain[c] < 4 && !s.s.owner[c]) return c;
 };
 
 /** Yarim-yarim bo'lingan sun'iy maydon: ikki davlat yuzma-yuz */
@@ -17,6 +17,7 @@ function duel(mine: number, theirs: number) {
   const [a, b] = [s.s.nations[2], s.s.nations[3]];
   for (const n of s.s.nations) { n.nextThink = 1e9; }
   s.terrain.fill(1);
+  s.world.sea.fill(0);
   for (const n of s.s.nations) if (n.id > 3) n.alive = false;
   s.s.cities = [];
   const own = s as unknown as { fort: Uint8Array; core: Map<number, unknown> };
@@ -165,7 +166,7 @@ describe("o'yin", () => {
     let got = 0;
     for (let i = 0; i < 1000; i++) { s.step(); }
     s.s.player = 2;
-    for (let i = 0; i < 600; i++) { s.step(); for (const e of s.events) if (e.k === 'trade') got += e.gold; s.events = []; }
+    for (let i = 0; i < 1100; i++) { s.step(); for (const e of s.events) if (e.k === 'trade') got += e.gold; s.events = []; }
     expect(s.s.roads.length).toBeGreaterThan(0);
     expect(got).toBeGreaterThan(50);
     s.s.cities[0].sea = -1;

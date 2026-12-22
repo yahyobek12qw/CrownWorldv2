@@ -1,10 +1,12 @@
+import type React from 'react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { MapView, short } from '../render/view';
+import { MapView } from '../render/view';
+import { short, uiScale } from './scale';
 import type { SimEvent } from '../sim/sim';
 import { Client } from '../worker/client';
 import type { City } from '../sim/sim';
 import { Bar, Board, CityCard, Clock, Help, HoverCard, NationCard, Offers, tierOf, Toasts, useEscape, Wars } from './Hud';
-import { Panel } from './bits';
+import { Panel, Pennant } from './bits';
 import { Menu } from './Menu';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
 
@@ -13,7 +15,7 @@ if (import.meta.env.DEV || location.search.includes('sinov')) (window as unknown
 
 /** Bosilgan joydagi shahar: rasm katak o'lchamidan katta bo'lgani uchun atrofi ham hisoblanadi */
 function cityAt(cell: number, z: number): City | undefined {
-  const w = client.world!.w, r = Math.max(4, 20 / z);
+  const w = client.world!.w, r = Math.max(2.5, (13 * uiScale()) / z);
   return client.cities.find((c) => Math.hypot((c.cell % w) - (cell % w), Math.floor(c.cell / w) - Math.floor(cell / w)) < r);
 }
 
@@ -23,6 +25,7 @@ export function App() {
   useSyncExternalStore(client.subscribe, client.snapshot);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<MapView | null>(null);
+  const [ui, setUi] = useState(uiScale);
   const [phase, setPhase] = useState<'menu' | 'play'>('menu');
   const [share, setShare] = useState(0.5);
   const [building, setBuilding] = useState(false);
@@ -56,8 +59,20 @@ export function App() {
     return () => v.destroy();
   }, []);
 
+  useEffect(() => {
+    const v = view.current!;
+    v.menu = phase === 'menu' ? { left: window.innerWidth < 700 ? 0 : 350 * ui } : null;
+    if (phase === 'play' && !live.current.started) v.fit();
+  }, [phase, ui]);
+
+  useEffect(() => {
+    const f = () => setUi(uiScale());
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+
   const f = client.frame;
-  const started = !!f?.started;
+  const started = !!f?.started && !client.demo;
   const live = useRef({ phase, share, building, started });
   live.current = { phase, share, building, started };
 
@@ -144,7 +159,7 @@ export function App() {
     const n = client.owner.indexOf(client.player);
     const l = client.labels.find((q) => q.n === client.player);
     const cell = l ? Math.floor(l.y) * client.world!.w + Math.floor(l.x) : n;
-    if (cell >= 0) view.current?.focus(cell, 7);
+    if (cell >= 0) view.current?.focus(cell);
   }, [started, phase]);
 
   // ---- Avtomatik saqlash
@@ -184,7 +199,6 @@ export function App() {
     if (started && !client.frame?.over) client.save('auto');
     setPhase('menu'); setPause(false); setEnd(null); setCard(null); setBuilding(false);
     client.speed(1);
-    view.current?.fit();
   };
   const play = () => { setPhase('play'); setEnd(null); setCard(null); client.speed(1); };
   const focus = (id: number) => {
@@ -192,33 +206,36 @@ export function App() {
     const a = client.frame?.attacks.find((q) => !q.home && ((q.from === id && q.to === client.player) || (q.from === client.player && q.to === id)));
     if (a) return go(a.x, a.y);
     const l = client.labels.find((q) => q.n === id);
-    if (l) view.current?.focus(Math.floor(l.y) * client.world!.w + Math.floor(l.x), Math.max(3.5, view.current.cam.z));
+    if (l) view.current?.focus(Math.floor(l.y) * client.world!.w + Math.floor(l.x), Math.max(3.2, view.current.near));
   };
 
-  const go = (x: number, y: number) => view.current?.focus(Math.floor(y) * client.world!.w + Math.floor(x), Math.max(5, view.current.cam.z));
+  const go = (x: number, y: number) => view.current?.focus(Math.floor(y) * client.world!.w + Math.floor(x), Math.max(4.2, view.current.near));
   const ruins = client.cities.filter((c) => c.ruin && c.owner === client.player);
   const nextRuin = () => {
     const c = ruins[ruinAt.current++ % ruins.length];
     if (!c) return;
-    view.current?.focus(c.cell, 8);
+    view.current?.focus(c.cell, 9);
     setCard({ city: c, id: client.player, cell: c.cell, x: window.innerWidth / 2 + 40, y: window.innerHeight / 2 - 120 });
   };
 
-  const cardPos = card && { left: Math.min(card.x + 14, window.innerWidth - (card.city ? 330 : 280)), top: Math.max(10, Math.min(card.y + 10, window.innerHeight - (card.city ? 520 : 660))) };
+  // Panellar --ui marta kattalashtirilgan, joylashuv shunga bo'linadi
+  const W = window.innerWidth / ui, H = window.innerHeight / ui;
+  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : 440))) };
   if (view.current && (card || !hover)) view.current.hover = card && !card.city ? card.id : 0;
   return (
-    <div className={`app ${building || (phase === 'play' && !started) ? 'aim' : ''}`}>
+    <div style={{ '--ui': ui } as React.CSSProperties} className={`app ${building || (phase === 'play' && !started) ? 'aim' : ''}`}>
       <div ref={host} className="map" />
+      <div className="ui">
       {phase === 'menu' && <Menu client={client} onPlay={play} />}
       {phase === 'play' && client.opt && <>
         {started && <div className="left"><Board client={client} focus={focus} /><Wars client={client} focus={focus} /></div>}
-        <div className="right"><Clock client={client} onMenu={() => togglePause(true)} />{started && <Offers client={client} />}</div>
+        <div className="right"><Clock client={client} onMenu={() => togglePause(true)} onPause={() => client.speed(client.frame?.speed ? 0 : 1)} />{started && <Offers client={client} />}</div>
         {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} go={go} ruins={ruins.length} onRuins={nextRuin} />}
-        {!started && f && <Panel className="pick"><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Daryo bo'yi va o'tloq eng unumdor.</p></Panel>}
-        {building && <Panel className="pick"><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish: Esc.</p></Panel>}
+        {!started && f && <Panel className="pick"><small>O'yin boshlanishi</small><i><Pennant color={client.nations[client.player]?.color ?? 0} w={9} h={13} /> {client.opt.name}</i><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Daryo bo'yi unumdorroq.</p></Panel>}
+        {building && <Panel className="pick up"><small>Yangi shahar</small><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish: Esc.</p></Panel>}
         {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} share={share} close={() => setCard(null)} />}</div>}
         {started && (card && !card.city ? card.id : hover) > 0 && <HoverCard client={client} id={card && !card.city ? card.id : hover} />}
-        {tip && !card && <div className="tip" style={{ left: tip.x + 14, top: tip.y + 16 }}>{tip.text}</div>}
+        {tip && !card && <div className="tip" style={{ left: tip.x / ui + 14, top: tip.y / ui + 16 }}>{tip.text}</div>}
       </>}
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
       {pause && <div className="veil"><Panel title="To'xtatildi" className="modal" onClose={() => togglePause(false)}>
@@ -237,6 +254,7 @@ export function App() {
         <button onClick={() => { setEnd(null); client.speed(1); }}>Kuzatishda davom etish</button>
       </Panel></div>}
       <Toasts list={toasts} />
+      </div>
       {client.error && <div className="fatal"><b>Xato yuz berdi.</b> {client.error.slice(0, 300)} <button onClick={() => location.reload()}>Qayta yuklash</button></div>}
     </div>
   );

@@ -6,10 +6,13 @@ export const TICK = 0.1; // bitta hisob qadami, o'yin soniyasida
 
 export type SizeId = 'S' | 'M' | 'L';
 export const SIZES: Record<SizeId, { w: number; h: number; realms: number; minors: number }> = {
-  S: { w: 640, h: 400, realms: 12, minors: 30 },
-  M: { w: 960, h: 600, realms: 20, minors: 48 },
-  L: { w: 1344, h: 840, realms: 30, minors: 80 },
+  S: { w: 800, h: 500, realms: 12, minors: 50 },
+  M: { w: 1200, h: 750, realms: 20, minors: 110 },
+  L: { w: 1536, h: 960, realms: 30, minors: 160 },
 };
+/** Menyuda davlat va beklik sonini shu oraliqda o'zgartirish mumkin */
+export const COUNTS = { realms: [4, 40], minors: [0, 190] } as const;
+export interface Counts { realms: number; minors: number }
 
 export const WORLD_TYPES = ['continent', 'twin', 'archipelago', 'innersea', 'ring', 'valley'] as const;
 export type WorldType = (typeof WORLD_TYPES)[number];

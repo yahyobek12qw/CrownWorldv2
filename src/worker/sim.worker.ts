@@ -1,5 +1,6 @@
-import { TICK, WAR } from '../config';
+import { TICK, WAR, type Counts } from '../config';
 import { placeLabels } from '../sim/labels';
+import { makeRelief } from '../sim/relief';
 import { Sim, type OfferKind } from '../sim/sim';
 import { cityView } from '../sim/trade';
 import { generateWorld, type World } from '../sim/worldgen';
@@ -9,7 +10,10 @@ declare const self: DedicatedWorkerGlobalScope;
 const send = (m: FromWorker, move: Transferable[] = []) => self.postMessage(m, move);
 
 let world: World | null = null;
+let worldKey = '';
 let sim: Sim | null = null;
+/** Menyu orqasidagi jonli xarita: o'yinchisiz o'ynaladigan o'yin */
+let demo = false;
 let speed = 1;
 let debt = 0;
 let last = performance.now();
@@ -19,17 +23,25 @@ let roadSig = '';
 let look = { nation: 0, cell: -1, city: -1 };
 let fleet: { at: number; block: NationLook['fleet'] } = { at: -99, block: null };
 
-function make(seed: string, size: World['size'], type: World['type'] | 'random'): World {
-  if (!world || world.seed !== seed || world.size !== size || (type !== 'random' && world.type !== type)) world = generateWorld(seed, size, type);
+function make(seed: string, size: World['size'], type: World['type'] | 'random', counts: Partial<Counts>): World {
+  const key = `${counts.realms}/${counts.minors}`;
+  if (!world || worldKey !== key || world.seed !== seed || world.size !== size || (type !== 'random' && world.type !== type)) world = generateWorld(seed, size, type, counts);
+  worldKey = key;
   return world;
 }
 
-function sendWorld(w: World): void {
-  send({ m: 'world', w: w.w, h: w.h, seed: w.seed, size: w.size, type: w.type, land: w.land, terrain: w.terrain, height: w.height, starts: w.realmStarts });
+/** Berilmagan sonlar qoldirilmaydi: ular hajm bo'yicha olinadi */
+function countsOf(o: Partial<Counts>): Partial<Counts> {
+  return { ...(o.realms !== undefined && { realms: o.realms }), ...(o.minors !== undefined && { minors: o.minors }) };
 }
 
-function begin(s: Sim): void {
+function sendWorld(w: World): void {
+  send({ m: 'world', w: w.w, h: w.h, seed: w.seed, size: w.size, type: w.type, land: w.land, terrain: w.terrain, height: w.height, relief: makeRelief(w), starts: w.realmStarts });
+}
+
+function begin(s: Sim, show = false): void {
   sim = s;
+  demo = show;
   citySig = '';
   roadSig = '';
   look = { nation: 0, cell: -1, city: -1 };
@@ -37,7 +49,7 @@ function begin(s: Sim): void {
   debt = 0;
   s.dirty.length = 0;
   send({
-    m: 'begin', player: s.s.player, opt: s.s.opt, owner: s.s.owner.slice(),
+    m: 'begin', demo, player: s.s.player, opt: s.s.opt, owner: s.s.owner.slice(),
     nations: s.s.nations.map((n) => ({ id: n.id, name: n.name, color: n.color, minor: n.minor })),
   });
   frame(s);
@@ -47,9 +59,17 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   const q = e.data;
   try {
     switch (q.m) {
-      case 'generate': sim = null; world = null; sendWorld(make(q.seed, q.size, q.type)); break;
+      case 'generate': {
+        sim = null;
+        const w = make(q.seed, q.size, q.type, q.counts);
+        sendWorld(w);
+        const s = new Sim(w, { seed: q.seed, size: q.size, type: w.type, difficulty: 1, name: '', color: 0xf3eedd, ...q.counts });
+        s.s.over = true;
+        begin(s, true);
+        break;
+      }
       case 'new': {
-        const w = make(q.opt.seed, q.opt.size, q.opt.type);
+        const w = make(q.opt.seed, q.opt.size, q.opt.type, countsOf(q.opt));
         // Tur aniq yozib qo'yiladi: saqlangan o'yin aynan shu dunyoni qayta quradi
         begin(new Sim(w, { ...q.opt, type: w.type }));
         break;
@@ -57,7 +77,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       case 'load': {
         world = null;
         const o = q.state.opt;
-        const w = make(o.seed, o.size, o.type);
+        const w = make(o.seed, o.size, o.type, countsOf(o));
         sendWorld(w);
         begin(new Sim(w, o, q.state));
         break;
@@ -100,6 +120,23 @@ function thin(p: number[], step = 4): number[] {
   return p.filter((_, i) => i % step === 0 || i === p.length - 1);
 }
 
+/** Kataklar bo'ylab topilgan siniq yo'lni tabiiy egri chiziqqa aylantiradi. Karvon ham, chizilgan yo'l ham shundan foydalanadi. */
+const curves = new WeakMap<number[], Float32Array>();
+function curve(p: number[], w: number): Float32Array {
+  let q = curves.get(p);
+  if (q) return q;
+  q = new Float32Array(p.length * 2);
+  p.forEach((c, i) => { q![i * 2] = (c % w) + 0.5; q![i * 2 + 1] = ((c / w) | 0) + 0.5; });
+  for (let k = 0; k < 16; k++) for (let i = 2; i < q.length - 2; i++) q[i] = (q[i - 2] + q[i] * 2 + q[i + 2]) / 4;
+  curves.set(p, q);
+  return q;
+}
+function sparse(q: Float32Array, step: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < q.length; i += 2) if ((i / 2) % step === 0 || i === q.length - 2) out.push(q[i], q[i + 1]);
+  return out;
+}
+
 function frame(s: Sim): void {
   const me = s.s.player, st = s.s;
   const cells = Int32Array.from(new Set(s.dirty));
@@ -140,11 +177,11 @@ function frame(s: Sim): void {
     past: st.past,
     traders: st.traders.map((t) => {
       const p = st.roads[t.road].path, home = st.roads[t.road].a === t.from, k = Math.max(0, Math.min(p.length - 1, home ? t.pos : p.length - 1 - t.pos));
-      const i = Math.floor(k), j = Math.min(p.length - 1, i + 1), q = k - i, ax = p[i] % s.w, ay = (p[i] / s.w) | 0, bx = p[j] % s.w, by = (p[j] / s.w) | 0;
-      const f = p[Math.min(p.length - 1, i + 4)] % s.w - ax;
+      const i = Math.floor(k), j = Math.min(p.length - 1, i + 1), q = k - i, c = curve(p, s.w), ax = c[i * 2], ay = c[i * 2 + 1], bx = c[j * 2], by = c[j * 2 + 1];
+      const f = c[Math.min(p.length - 1, i + 4) * 2] - ax;
       return { id: t.id, owner: t.owner, x: ax + (bx - ax) * q, y: ay + (by - ay) * q, dx: home === t.back ? -f : f, sea: t.sea };
     }),
-    roads: roads === roadSig ? null : st.roads.map((r, i) => ({ sea: r.sea, path: thin(r.path, r.sea ? 6 : 2), mine: r.sea && st.traders.some((t) => t.road === i && t.owner === me) })),
+    roads: roads === roadSig ? null : st.roads.map((r, i) => ({ sea: r.sea, path: sparse(curve(r.path, s.w), r.sea ? 5 : 3), mine: r.sea && st.traders.some((t) => t.road === i && t.owner === me) })),
     look: look.nation ? lookAt(s, look.nation) : null,
     city: look.city >= 0 ? (() => { const c = st.cities.find((q) => q.cell === look.city && q.owner === me); return c ? cityView(s, c) : null; })() : null,
     cityPrice: s.cityPrice(st.nations[me]), started: st.nations[me].alive || st.over, over: st.over,
@@ -160,6 +197,13 @@ setInterval(() => {
   const dt = Math.min(0.25, (now - last) / 1000);
   last = now;
   const s = sim;
+  if (s && demo) {
+    // Boshida tez o'tkaziladi, keyin sekin davom etadi va yarim soatdan keyin to'xtaydi
+    const quick = s.time < 270;
+    for (let i = 0; s.time < 1800 && i < (quick ? 400 : 2) && performance.now() - now < 45; i++) s.step();
+    if (s.time < 1800) frame(s);
+    return;
+  }
   if (!s || !speed || !(s.s.nations[s.s.player].alive || s.s.over)) return;
   debt = Math.min(0.6 * speed, debt + dt * speed);
   let steps = 0;

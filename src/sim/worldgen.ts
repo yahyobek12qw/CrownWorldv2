@@ -1,4 +1,4 @@
-import { FERTILITY, SIZES, T, WORLD_TYPES, type SizeId, type WorldType } from '../config';
+import { FERTILITY, SIZES, T, WORLD_TYPES, type Counts, type SizeId, type WorldType } from '../config';
 import { newHeap, pop, push } from './heap';
 import { hashSeed, Noise, Rng } from './rng';
 
@@ -28,14 +28,15 @@ const smooth = (a: number, b: number, x: number) => {
 };
 
 /** Bir xil seed + tur + hajm har doim aynan bir xil dunyo beradi. */
-export function generateWorld(seed: string, size: SizeId, type: WorldType | 'random'): World {
+export function generateWorld(seed: string, size: SizeId, type: WorldType | 'random', counts: Partial<Counts> = {}): World {
   const base = hashSeed(`${seed}|${size}`);
   const kind = type === 'random' ? WORLD_TYPES[new Rng(base ^ 0x51ed).int(WORLD_TYPES.length)] : type;
+  const want = { ...SIZES[size], ...counts };
   let last: World | null = null;
   for (let attempt = 0; attempt < 8; attempt++) {
     const rng = new Rng((base + Math.imul(attempt, 0x9e3779b1)) >>> 0);
     const world = build(rng, seed, size, kind);
-    const ok = placeStarts(world, rng);
+    const ok = placeStarts(world, rng, want);
     if (ok) return world;
     if (!last || world.realmStarts.length > last.realmStarts.length) last = world;
   }
@@ -148,7 +149,7 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
     moist[i] = 0.5 + 0.62 * nB.fbm(x * f * 1.5 + 200, y * f * 1.5, 4) + 0.16 * smooth(70, 0, dist[i]) - 0.1;
   }
 
-  const { river, wide } = rivers(terrain, elev, mount, moist, w, h, nA, type === 'archipelago' ? 700 : 1400);
+  const { river, wide } = rivers(terrain, elev, mount, moist, w, h, nA, type === 'archipelago' ? 500 : 850);
 
   let land = 0;
   const height = new Uint8Array(n);
@@ -163,17 +164,21 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
     const mm = mount[i] + 0.1 * elev[i];
     height[i] = Math.min(255, 100 + e * 45 + Math.max(0, mount[i]) * 115 + 12 * nC.fbm(x * 0.06, y * 0.06, 3));
     const lat = y / h;
-    const grain = nC.at(x * 0.16, y * 0.16) * 0.5 + nA.at(x * 0.42, y * 0.42) * 0.35;
+    const grain = nC.fbm(x * 0.05, y * 0.05, 4) * 1.15 + nA.at(x * 0.33, y * 0.33) * 0.16;
     const temp = lat * 0.9 + 0.12 * nA.at(x * f * 2, y * f * 2) + (hot - 0.5) - Math.max(0, mount[i]) * 0.25;
     const m = moist[i];
     if (river[i]) { terrain[i] = T.RIVER; height[i] = Math.max(60, height[i] - 14); continue; }
-    if (mm > mCut + grain * 0.12) {
-      terrain[i] = temp < 0.05 || mm > snowCut + (temp - 0.45) * 0.35 ? T.SNOW : T.MOUNTAIN;
+    // Mayda dog': o'rmon chetlari titilgan, o'tloqda yakka daraxtzorlar bo'ladi
+    const speck = nA.at(x * 0.83 + 91, y * 0.83 + 17) * 0.17 + nC.at(x * 0.41 + 37, y * 0.41 + 53) * 0.12;
+    if (mm > mCut + grain * 0.3) {
+      // Yonbag'irlarda o'rmon va o'tloq aralash
+      if (mm < snowCut && Math.abs(grain + speck) > 0.17) terrain[i] = grain + speck > 0 ? T.FOREST : T.STEPPE;
+      else terrain[i] = temp < 0.05 || mm > snowCut + (temp - 0.45) * 0.5 + grain * 0.2 ? T.SNOW : T.MOUNTAIN;
     } else if (temp < 0.03 + grain * 0.05) terrain[i] = T.SNOW;
-    else if (temp > 0.62 && m + grain * 0.1 < 0.44) terrain[i] = T.DESERT;
+    else if (temp > 0.62 && m + grain * 0.2 < 0.38) terrain[i] = T.DESERT;
     else if (m > 0.62 && e < 0.12 && grain > 0.14 && wide[i]) terrain[i] = T.SWAMP;
-    else if (m + grain * 0.42 > 0.62) terrain[i] = T.FOREST;
-    else if (m + grain * 0.12 < 0.4) terrain[i] = T.STEPPE;
+    else if (m + grain * 0.42 + speck > 0.62) terrain[i] = T.FOREST;
+    else if (m + grain * 0.25 + speck * 0.4 < 0.33) terrain[i] = T.STEPPE;
     else terrain[i] = T.GRASS;
   }
   return { w, h, seed, size, type, terrain, height, sea, land, realmStarts: [], minorStarts: [] };
@@ -239,7 +244,7 @@ function rivers(terrain: Uint8Array, elev: Float32Array, mount: Float32Array, mo
     if (!terrain[i]) { seen[i] = 1; continue; }
     flow[i] = Math.max(0.15, moist[i] * 1.5) + Math.max(0, mount[i]) * 1.5;
   }
-  const level = (i: number) => elev[i] + mount[i] * 0.6 + 0.22 * noise.at((i % w) * 0.05, Math.floor(i / w) * 0.05);
+  const level = (i: number) => elev[i] + mount[i] * 0.6 + 0.22 * noise.at((i % w) * 0.05, Math.floor(i / w) * 0.05) + 0.07 * noise.at((i % w) * 0.19 + 60, Math.floor(i / w) * 0.19);
   const N8 = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
   for (let i = w + 1; i < n - w - 1; i++) {
     if (!terrain[i]) continue;
@@ -266,8 +271,7 @@ function rivers(terrain: Uint8Array, elev: Float32Array, mount: Float32Array, mo
   for (const c of order) {
     if (flow[c] < start) continue;
     river[c] = 1;
-    if (flow[c] > start * 3) { if (terrain[c + 1]) river[c + 1] = 1; if (terrain[c + w]) river[c + w] = 1; }
-    if (flow[c] > start * 9) { if (terrain[c - 1]) river[c - 1] = 1; if (terrain[c - w]) river[c - w] = 1; }
+    if (flow[c] > start * 5) { if (terrain[c + 1]) river[c + 1] = 1; if (terrain[c + w]) river[c + w] = 1; }
     for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
       const q = c + dy * w + dx;
       if (q >= 0 && q < n) wide[q] = 1;
@@ -300,9 +304,8 @@ export function startQuality(world: World) {
 }
 
 /** Raqiblar o'xshash sifatdagi joylardan boshlaydi (farq 15% dan oshmaydi). */
-function placeStarts(world: World, rng: Rng): boolean {
+function placeStarts(world: World, rng: Rng, { realms, minors }: Counts): boolean {
   const { w, h, terrain } = world;
-  const { realms, minors } = SIZES[world.size];
   const fert = startQuality(world);
   const water = summed(w, h, (i) => (terrain[i] === T.SEA || terrain[i] === T.RIVER ? 1 : 0));
   const wood = summed(w, h, (i) => (terrain[i] === T.FOREST ? 1 : 0));

@@ -20,11 +20,11 @@ npm run build    # dist/ papkasi
 | Papka | Vazifasi |
 | --- | --- |
 | `src/config.ts` | Barcha o'yin sonlari: o'sish, jang, narx, qiyinlik, xarita hajmi |
-| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita, `sim` mexanika, `trade` shahar va savdo, `pockets` uzilgan parchalar, `ai` raqiblar |
+| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita, `relief` tog' soyasi va dengiz tubi, `sim` mexanika, `trade` shahar va savdo, `pockets` uzilgan parchalar, `ai` raqiblar |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
 | `src/ui/` | React panellar, matnlar `uz.ts` da |
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 
-Rasmlar kod bilan chizilgan. Shrift: [Jersey 15](https://fonts.google.com/specimen/Jersey+15), SIL Open Font License.
+Rasmlar kod bilan chizilgan. Shriftlar: [Marcellus](https://fonts.google.com/specimen/Marcellus) (xaritadagi nomlar) va [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) (panellar), SIL Open Font License.

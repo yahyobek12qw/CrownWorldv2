@@ -6,7 +6,7 @@ export const WORLD: Record<WorldType | 'random', string> = {
   random: 'Tasodifiy', continent: "Yaxlit qit'a", twin: "Ikki qit'a", archipelago: 'Arxipelag', innersea: 'Ichki dengiz', ring: "Tog' halqasi", valley: 'Daryo vodiysi',
 };
 export const SIZE: Record<SizeId, string> = { S: 'Kichik', M: "O'rta", L: 'Katta' };
-export const DIFF = ['Oson', "O'rta", 'Qiyin', 'Juda qiyin'];
+export const DIFF: [string, string][] = [['Navkar', 'Oson'], ['Botir', "O'rta"], ['Bek', 'Qiyin'], ['Sulton', 'Juda qiyin']];
 export const TERRAIN = ['Dengiz', "O'tloq", "O'rmon", 'Dasht', "Cho'l", 'Botqoq', "Tog'", 'Qorli yer', 'Daryo'];
 export const NOTE: Record<NoteCode, string> = {
   sea: 'Bu yer suv. Quruqlikni bosing.',

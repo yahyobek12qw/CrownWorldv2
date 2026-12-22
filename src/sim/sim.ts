@@ -120,6 +120,8 @@ export type NoteCode =
 
 export interface SimOptions {
   seed: string; size: SizeId; type: WorldType | 'random'; difficulty: number; name: string; color: number;
+  /** Davlat va beklik soni; berilmasa, hajmga qarab */
+  realms?: number; minors?: number;
 }
 
 /** Saqlanadigan holat: faqat oddiy massiv, son va typed array. */
@@ -227,7 +229,7 @@ export class Sim {
     });
     const fair = world.land / (world.minorStarts.length + world.realmStarts.length * 1.5);
     for (const cell of world.minorStarts) {
-      const n = this.nation(s.nations.length, minorName(rng, this.names), 0xd9c79a, true);
+      const n = this.nation(s.nations.length, minorName(rng, this.names), 0xe9e3b8, true);
       n.want = fair * rng.range(0.6, 1.5);
       n.pop = POP.start * 0.7;
       s.nations.push(n);
@@ -445,7 +447,7 @@ export class Sim {
       if (to === s.player) this.events.push({ k: 'attacked', by: from });
     }
     this.scanFront(from, to, a);
-    if (a.hx < 0) this.head(a);
+    if (a.hx < 0) { this.head(a); this.inFront.get(a.id)!.clear(); a.front = newHeap(); this.scanFront(from, to, a); }
     return a;
   }
 
@@ -488,7 +490,9 @@ export class Sim {
     if (o[c + w] === a.from) around++;
     const dx = x - a.tx, dy = y - a.ty;
     // Kuch bosilgan joyga to'planadi: urushda bu ancha kuchli seziladi
-    const far = Math.sqrt(dx * dx + dy * dy);
+    // Masofa hujum boshidan hisoblanadi, shuning uchun uzoqdagi nuqtaga ham tor yo'lak ochiladi
+    const lead = a.to && a.hx >= 0 ? Math.hypot(a.hx - a.tx, a.hy - a.ty) : 0;
+    const far = Math.max(0, Math.sqrt(dx * dx + dy * dy) - lead);
     const bias = a.to ? 0.5 + Math.min(4, far / 20) : 0.55 + Math.min(1.8, far / 50);
     const base = a.to ? WAR.enemyDelay * this.pressure(a) : WAR.emptyDelay;
     // Uch tomoni o'ralgan katak tez tushadi: front tekis siljiydi
@@ -632,8 +636,10 @@ export class Sim {
       if (w) w.landA += w.a === a.from ? 1 : -1;
     }
     a.taken++;
-    a.hx += ((c % this.w) - a.hx) * 0.06;
-    a.hy += (((c / this.w) | 0) - a.hy) * 0.06;
+    const cx = c % this.w, cy = (c / this.w) | 0;
+    const pull = (cx - a.tx) ** 2 + (cy - a.ty) ** 2 < (a.hx - a.tx) ** 2 + (a.hy - a.ty) ** 2 ? 0.4 : 0.01;
+    a.hx += (cx - a.hx) * pull;
+    a.hy += (cy - a.hy) * pull;
     if (a.to && !a.river && this.terrain[c] === T.RIVER) {
       a.river = true;
       if (A.human || B.human) this.events.push({ k: 'river', from: a.from, to: a.to, cell: c });
@@ -1093,13 +1099,18 @@ function upgrade(s: SimState): SimState {
   return s;
 }
 
-function realmColor(i: number, total: number, shift: number, avoid: number): number {
-  // Oltin nisbat bo'yicha tus: qo'shni raqamlar bir-biriga o'xshamaydi
+/** Davlat ranglari: bir-biriga mos, so'niq va to'q. [tus, to'yinganlik, yorug'lik] */
+const REALM_HSL: [number, number, number][] = [
+  [174, 0.5, 0.26], [18, 0.5, 0.36], [286, 0.32, 0.33], [214, 0.42, 0.31], [47, 0.48, 0.31], [354, 0.5, 0.29], [120, 0.36, 0.28], [334, 0.36, 0.42],
+  [200, 0.58, 0.22], [30, 0.5, 0.25], [246, 0.36, 0.34], [78, 0.4, 0.28], [8, 0.46, 0.44], [158, 0.46, 0.22], [305, 0.34, 0.26], [40, 0.46, 0.42],
+];
+function realmColor(i: number, _total: number, shift: number, avoid: number): number {
+  const n = REALM_HSL.length, off = Math.floor(shift * n);
   for (let k = 0; ; k++) {
-    const hue = (shift + (i + k * total) * 0.618034) % 1;
-    const c = hsl(hue, [0.46, 0.36, 0.54][i % 3], [0.42, 0.5, 0.36][(i >> 1) % 3]);
+    const q = i + off + k * 5, [h, s, l] = REALM_HSL[q % n], turn = Math.floor(i / n);
+    const c = hsl(((h + turn * 11) % 360) / 360, s * (1 - turn * 0.12), l + turn * 0.07);
     const d = Math.abs((c >> 16) - (avoid >> 16)) + Math.abs(((c >> 8) & 255) - ((avoid >> 8) & 255)) + Math.abs((c & 255) - (avoid & 255));
-    if (d > 90 || k > 6) return c;
+    if (d > 70 || k > 6) return c;
   }
 }
 
@@ -1112,4 +1123,4 @@ export function hsl(h: number, s: number, l: number): number {
 }
 
 export const realmsLeft = (s: SimState) => s.nations.filter((n) => n.alive && !n.minor).length;
-export const realmsTotal = (o: SimOptions) => SIZES[o.size].realms + 1;
+export const realmsTotal = (o: SimOptions) => (o.realms ?? SIZES[o.size].realms) + 1;

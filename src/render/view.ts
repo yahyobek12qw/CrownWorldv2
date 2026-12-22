@@ -1,23 +1,21 @@
 import {
-  Application, BitmapText, BufferImageSource, Container, Geometry, Graphics, Mesh, Shader, Sprite, TextStyle, type Texture,
+  Application, BitmapFontManager, BitmapText, BufferImageSource, Container, Geometry, Graphics, Mesh, Shader, Sprite, TextStyle, type Texture,
 } from 'pixi.js';
 import { T } from '../config';
 import type { City } from '../sim/sim';
 import { coastDistance } from '../sim/worldgen';
 import type { Client } from '../worker/client';
 import type { AttackView, Frame, TraderView } from '../worker/protocol';
+import { short, uiScale } from '../ui/scale';
 import { fragment, vertex } from './shader';
-import { Art } from './sprites';
+import { Art, TOWN } from './sprites';
 
 const CHUNK = 32;
-const FONT = 'Jersey 15';
-export const short = (n: number): string => {
-  n = Math.max(0, Math.round(n));
-  if (n < 1000) return String(n);
-  if (n < 10000) return (Math.floor(n / 100) / 10).toFixed(1) + ' ming';
-  if (n < 1e6) return Math.floor(n / 1000) + ' ming';
-  return (n / 1e6).toFixed(2) + ' mln';
-};
+const NAME_FONT = 'Marcellus', LABEL_FONT = 'Atkinson Hyperlegible Next';
+const NAME = 96, LABEL = 12; // shrift atlasidagi o'lcham
+const TREE = 1 / 16; // yaqinda 1 katak = 16 rasm pikseli
+/** Shu yaqinlikdan shahar belgi emas, haqiqiy uylar bilan chiziladi */
+const CLOSE = 7.5;
 const cellHash = (c: number, k: number): number => {
   let h = Math.imul(c ^ (k * 0x9e3779b1), 0x85ebca6b);
   h ^= h >>> 13;
@@ -30,8 +28,8 @@ interface Squad { men: Man[]; label: BitmapText; color: number; seen: number; cx
 interface NameTag { box: Container; letters: BitmapText[]; wide: number[]; half: number; bow: number; tb: number; tl: number; len: number; pop: BitmapText; x: number; y: number; a: number; size: number; tx: number; ty: number; ta: number; ts: number; fresh: boolean; seen: number }
 interface Fx { o: Container; t: number; life: number; kind: 'ring' | 'text' | 'spark'; x: number; y: number }
 interface CityPic {
-  box: Container; pic: Sprite; flag: Container; cloth: Sprite; label: BitmapText; siege: Sprite; pier: Sprite | null; bridge: Sprite | null;
-  c: City; x: number; y: number;
+  box: Container; land: Sprite | null; landSig: string; hamlet: Sprite; ring: Sprite; core: Sprite; flag: Container; cloth: Sprite; label: BitmapText; count: BitmapText;
+  siege: Sprite; pier: Sprite | null; bridge: Sprite | null; c: City; x: number; y: number;
 }
 interface Walker { s: Sprite; x: number; y: number; tx: number; ty: number; seen: number; sea: boolean; owner: number }
 export interface TapInfo { cell: number; x: number; y: number; right: boolean }
@@ -44,6 +42,7 @@ export class MapView {
   private seaLayer = new Graphics();
   private walkLayer = new Container();
   private markLayer = new Container();
+  private townLayer = new Container();
   private cityLayer = new Container();
   private unitLayer = new Container();
   private nameLayer = new Container();
@@ -65,6 +64,26 @@ export class MapView {
   private crown: Sprite | null = null;
   /** Sichqoncha ostidagi davlat: yeri yoritiladi */
   hover = 0;
+  /** Menyu ochiq: xarita yaqindan ko'rinib, sekin siljiydi. left = menyu ustuni eni, pikselda */
+  menu: { left: number } | null = null;
+  private drift = 0;
+  private stage = 0;
+  /** Menyu orqasida ko'rsatiladigan joy: atrofida quruqlik eng ko'p davlat */
+  private busiest(): number {
+    const { terrain, starts } = this.client.world!, { w, h } = this;
+    const land = (c: number) => {
+      let n = 0;
+      for (let y = -80; y <= 80; y += 10) for (let x = -120; x <= 120; x += 10) {
+        const X = (c % w) + x, Y = Math.floor(c / w) + y;
+        if (X >= 0 && Y >= 0 && X < w && Y < h && terrain[Y * w + X]) n++;
+      }
+      return n;
+    };
+    let best = starts[0] ?? 0, top = -1;
+    for (const c of starts) { const n = land(c); if (n > top) { top = n; best = c; } }
+    return best;
+  }
+
   /** Tanlash paytida ko'rsatiladigan kataklar: markaz va radius */
   pick: { cell: number; r: number; own: boolean } | null = null;
   private names = new Map<number, NameTag>();
@@ -79,20 +98,24 @@ export class MapView {
   onTap: (t: TapInfo) => void = () => {};
   onHover: (cell: number, x: number, y: number) => void = () => {};
   ready = false;
+  /** Oyna kattaligi: 1 = 1280 x 720 */
+  unit = 1;
   private dead = false;
 
   constructor(private client: Client) {}
 
   async init(host: HTMLElement): Promise<void> {
-    await document.fonts.load(`400 48px "${FONT}"`);
+    await Promise.all([document.fonts.load(`400 48px "${NAME_FONT}"`), document.fonts.load(`700 24px "${LABEL_FONT}"`)]);
+    // Mayda yozuv tiniq chiqishi uchun atlas ekran pikselida chiziladi
+    BitmapFontManager.defaultOptions.resolution = Math.min(4, (window.devicePixelRatio || 1) * uiScale());
     await this.app.init({
-      resizeTo: host, preference: 'webgl', antialias: false, background: '#7d8886', roundPixels: false,
+      resizeTo: host, preference: 'webgl', antialias: false, background: '#818476', roundPixels: false,
       resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true, powerPreference: 'high-performance',
     });
     if (this.dead) { this.app.destroy(true); return; }
     host.appendChild(this.app.canvas);
     this.art = new Art();
-    this.root.addChild(this.roadLayer, this.nature, this.seaLayer, this.walkLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.markLayer, this.fxLayer);
+    this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.seaLayer, this.walkLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.markLayer, this.fxLayer);
     this.app.stage.addChild(this.root);
     this.app.stage.eventMode = 'none';
     this.controls(this.app.canvas);
@@ -120,25 +143,14 @@ export class MapView {
     this.w = w;
     this.h = h;
     const dist = coastDistance(wd.terrain, w, h);
-    const px = new Uint8Array(w * h * 4);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, H = wd.height;
-      // Yorug'lik chap yuqoridan
-      const at = (ok: boolean, j: number) => (ok && wd.terrain[j] !== T.RIVER ? H[j] : H[i]);
-      const l = at(x > 0, i - 1), u = at(y > 0, i - w), r = at(x < w - 1, i + 1), d = at(y < h - 1, i + w);
-      const land = wd.terrain[i] > 0;
-      const s = wd.terrain[i] === T.RIVER ? 0 : land ? Math.max(-1, Math.min(1, (r - l + (d - u)) * 0.022)) : (H[i] - 60) / 120;
-      px[i * 4] = wd.terrain[i] * 16;
-      px[i * 4 + 1] = dist[i];
-      px[i * 4 + 2] = Math.max(0, Math.min(255, Math.round((s * 0.5 + 0.5) * 255)));
-      px[i * 4 + 3] = 255;
-    }
-    const src = (resource: Uint8Array, width: number, height: number, format: 'rgba8unorm' | 'r8unorm') =>
-      new BufferImageSource({ resource, width, height, format, scaleMode: 'nearest', alphaMode: 'no-premultiply-alpha', autoGenerateMipmaps: false });
+    const px = new Uint8Array(w * h * 2);
+    for (let i = 0; i < w * h; i++) { px[i * 2] = wd.terrain[i] * 16; px[i * 2 + 1] = dist[i]; }
+    const src = (resource: Uint8Array, width: number, height: number, format: 'rgba8unorm' | 'rg8unorm' | 'r8unorm', scaleMode: 'nearest' | 'linear' = 'nearest') =>
+      new BufferImageSource({ resource, width, height, format, scaleMode, alphaMode: 'no-premultiply-alpha', autoGenerateMipmaps: false });
     this.ownerSrc = src(this.client.owner, w, h, 'r8unorm');
     this.pal.fill(0);
     this.palSrc = src(this.pal, 256, 2, 'rgba8unorm');
-    const P = 700;
+    const P = 900;
     const geometry = new Geometry({
       attributes: { aPosition: { buffer: new Float32Array([-P, -P, w + P, -P, w + P, h + P, -P, h + P]), format: 'float32x2' } },
       indexBuffer: new Uint32Array([0, 1, 2, 0, 2, 3]),
@@ -146,17 +158,19 @@ export class MapView {
     const shader = Shader.from({
       gl: { vertex, fragment },
       resources: {
-        uTerrain: src(px, w, h, 'rgba8unorm'), uOwner: this.ownerSrc, uPalette: this.palSrc,
+        uTerrain: src(px, w, h, 'rg8unorm'), uRelief: src(wd.relief, w, h, 'rg8unorm', 'linear'), uOwner: this.ownerSrc, uPalette: this.palSrc,
         map: {
-          uSize: { value: new Float32Array([w, h]), type: 'vec2<f32>' }, uScale: { value: 1, type: 'f32' },
+          uSize: { value: new Float32Array([w, h]), type: 'vec2<f32>' }, uScale: { value: 1, type: 'f32' }, uUnit: { value: 1, type: 'f32' },
           uTime: { value: 0, type: 'f32' }, uPlay: { value: 0, type: 'f32' },
-          uHover: { value: 0, type: 'f32' }, uPick: { value: new Float32Array(4), type: 'vec4<f32>' }, uPickColor: { value: new Float32Array(3), type: 'vec3<f32>' },
+          uHover: { value: 0, type: 'f32' }, uPick: { value: new Float32Array(4), type: 'vec4<f32>' },
         },
       },
     });
     this.mesh = new Mesh({ geometry, shader });
     this.root.addChildAt(this.mesh, 0);
     if (!same) this.fit(true);
+    this.drift = 0;
+    this.stage = this.busiest();
   }
 
   private clear(): void {
@@ -168,7 +182,7 @@ export class MapView {
 
   private wipe(): void {
     for (const m of [this.squads, this.boats, this.cities, this.names, this.walkers]) m.clear();
-    for (const l of [this.cityLayer, this.unitLayer, this.nameLayer, this.fxLayer, this.walkLayer, this.markLayer]) l.removeChildren().forEach((c) => c.destroy({ children: true }));
+    for (const l of [this.townLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.fxLayer, this.walkLayer, this.markLayer]) l.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.fx = [];
     this.marks = [];
     this.crown = null;
@@ -180,11 +194,13 @@ export class MapView {
   }
 
   fit(now = false): void {
-    this.goal = { x: this.w / 2, y: this.h / 2, z: this.minZoom() * 1.02 };
+    this.goal = { x: this.w / 2, y: this.h / 2, z: Math.max(this.minZoom() * 1.02, (this.app.screen.height / this.h) * 0.62) };
     if (now) this.cam = { ...this.goal };
   }
   private minZoom(): number { return Math.min(this.app.screen.width / this.w, this.app.screen.height / this.h) * 0.92; }
-  focus(cell: number, z = 7): void { this.goal = { x: cell % this.w, y: Math.floor(cell / this.w), z }; }
+  /** z: 1280 x 720 oynadagi masshtab, katta oynada shunga mos kattalashadi */
+  focus(cell: number, z = 4.2): void { this.goal = { x: cell % this.w, y: Math.floor(cell / this.w), z: z * this.unit }; }
+  get near(): number { return this.cam.z / this.unit; }
 
   begin(): void {
     if (!this.ownerSrc) return;
@@ -193,11 +209,8 @@ export class MapView {
     this.ownerDirty = true;
     this.paint();
     if (this.client.frame) this.apply(this.client.frame);
-    const me = this.client.nations[this.client.player].color;
-    this.pickColor.set([(me >> 16) / 255, ((me >> 8) & 255) / 255, (me & 255) / 255]);
   }
 
-  private pickColor = new Float32Array(3);
   private relSig = '';
   private paint(): void {
     const { nations, player, frame, live } = this.client;
@@ -235,7 +248,7 @@ export class MapView {
       if (!v) {
         const s = new Sprite(this.art.boat(this.client.nations[b.from].color));
         s.anchor.set(0.5, 0.8);
-        const label = this.text(20, 0xfff6dc);
+        const label = this.text(0xffffff);
         this.unitLayer.addChild(s);
         this.nameLayer.addChild(label);
         v = { s, label, x: b.x, y: b.y, tx: b.x, ty: b.y, seen: 0 };
@@ -257,19 +270,19 @@ export class MapView {
     for (const e of f.events) {
       if (e.k === 'battle' && (e.from === this.client.player || e.to === this.client.player)) {
         const gone = e.from === this.client.player ? e.killed : e.lost;
-        if (gone > 0) this.floatText(e.cell, `${short(gone)} dushman yengildi`, 0xfff0c2);
+        if (gone > 0) this.floatText(e.cell, `${short(gone)} dushman yengildi`, 0xffffff);
       } else if (e.k === 'trade') this.floatText(e.cell, `+${e.gold} oltin`, 0xffd873);
     }
   }
 
   /** Ikki umumiy uslub: Pixi har uslub uchun bitta shrift atlasi yasaydi */
-  private ink = new TextStyle({ fontFamily: FONT, fontSize: 48, fill: 0xffffff, letterSpacing: 1 });
-  private outlined = new TextStyle({ fontFamily: FONT, fontSize: 48, fill: 0xffffff, letterSpacing: 1, stroke: { color: 0x1a120b, width: 7 } });
-  private text(size: number, tint: number, shadow = true): BitmapText {
-    const t = new BitmapText({ text: '', style: shadow ? this.outlined : this.ink });
+  private ink = new TextStyle({ fontFamily: NAME_FONT, fontSize: NAME, fill: 0xffffff });
+  private outlined = new TextStyle({ fontFamily: LABEL_FONT, fontWeight: '700', fontSize: LABEL, fill: 0xffffff, stroke: { color: 0x14100c, width: 3, join: 'round' } });
+  private sum = new TextStyle({ fontFamily: LABEL_FONT, fontWeight: '700', fontSize: 40, fill: 0xffffff });
+  private text(tint: number, style = this.outlined): BitmapText {
+    const t = new BitmapText({ text: '', style });
     t.anchor.set(0.5);
     t.tint = tint;
-    t.scale.set(size / 48);
     return t;
   }
 
@@ -277,7 +290,7 @@ export class MapView {
     const color = this.client.nations[a.from].color;
     let q = this.squads.get(a.id);
     if (!q) {
-      const label = this.text(18, 0xfff6dc);
+      const label = this.text(0xffffff);
       this.nameLayer.addChild(label);
       q = { men: [], label, color, seen: 0, cx: 0, cy: 0 };
       this.squads.set(a.id, q);
@@ -317,7 +330,7 @@ export class MapView {
       if (d < bd) { bd = d; q.cx = m.tx; q.cy = m.ty; }
     }
     q.label.text = mine ? short(a.troops) : '';
-    q.label.tint = a.from === this.client.player ? 0xfff6dc : 0xff9b7a;
+    q.label.tint = a.from === this.client.player ? 0xffffff : 0xf0a596;
   }
 
   /** Nishon bayroqlari va bizga hujum bo'layotgan joy belgilari */
@@ -328,7 +341,7 @@ export class MapView {
       let s = this.marks[i++];
       if (!s) { s = new Sprite(); this.markLayer.addChild(s); this.marks.push(s); }
       s.texture = tex;
-      s.anchor.set(bad ? 0.5 : 0.25, bad ? 0.5 : 0.95);
+      s.anchor.set(bad ? 0.5 : 0.14, bad ? 0.5 : 0.96);
       s.position.set(x + 0.5, y + 0.5);
       s.visible = true;
     };
@@ -344,41 +357,48 @@ export class MapView {
     for (const t of list) {
       let v = this.walkers.get(t.id);
       if (!v) {
-        const s = new Sprite(t.sea ? this.art.boat(this.client.nations[t.owner].color) : this.art.camel(this.client.nations[t.owner].color)[0]);
+        const s = new Sprite(t.sea ? this.art.boat(this.client.nations[t.owner].color) : this.art.cart(this.client.nations[t.owner].color)[0]);
         s.anchor.set(0.5, 0.85);
         this.walkLayer.addChild(s);
         v = { s, x: t.x, y: t.y, tx: t.x, ty: t.y, seen: 0, sea: t.sea, owner: t.owner };
         this.walkers.set(t.id, v);
       }
       v.seen = this.stamp;
-      v.tx = t.x + 0.5;
-      v.ty = t.y + 0.5;
+      v.tx = t.x;
+      v.ty = t.y;
       if (Math.abs(t.dx) > 0.5) v.s.scale.x = Math.abs(v.s.scale.x) * (t.dx < 0 ? -1 : 1);
     }
     for (const [id, v] of this.walkers) if (v.seen !== this.stamp) { v.s.destroy(); this.walkers.delete(id); }
   }
 
-  /** Karvon yo'llari: to'q qirrali tuproq so'qmoq */
+  /** Karvon yo'llari: yaqinda tosh yotqizilgan so'qmoq, uzoqda ingichka chiziq */
+  private roadNear: boolean | null = null;
   private setRoads(): void {
-    const g = this.roadLayer.clear(), w = this.w;
-    for (const [width, color] of [[0.95, 0x6b5233], [0.5, 0xc7a469]] as const) {
-      for (const r of this.client.roads) {
-        if (r.sea) continue;
-        r.path.forEach((c, i) => { const x = (c % w) + 0.5, y = Math.floor(c / w) + 0.5; if (i) g.lineTo(x, y); else g.moveTo(x, y); });
-      }
-      g.stroke({ width, color, alpha: 0.85, join: 'round', cap: 'round' });
+    const near = this.near > CLOSE - 1, g = this.roadLayer.clear();
+    this.roadNear = near;
+    const lines = this.client.roads.filter((r) => !r.sea).map((r) => bend(points(r.path)));
+    const draw = (p: { x: number; y: number }[]) => p.forEach((q, i) => { if (i) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
+    if (!lines.length) return;
+    if (!near) { lines.forEach(draw); g.stroke({ width: 0.22, color: 0x6b4a34, alpha: 0.42, join: 'round' }); return; }
+    lines.forEach(draw);
+    g.stroke({ width: 0.52, color: 0x938a5c, alpha: 0.7, join: 'round', cap: 'round' });
+    for (const p of lines) for (let i = 0, run = 0; i + 1 < p.length; i++) {
+      const dx = p[i + 1].x - p[i].x, dy = p[i + 1].y - p[i].y, L = Math.hypot(dx, dy) || 1;
+      for (; run < L; run += 0.62) { const k = run / L; g.moveTo(p[i].x + dx * k, p[i].y + dy * k).lineTo(p[i].x + dx * Math.min(1, k + 0.36 / L), p[i].y + dy * Math.min(1, k + 0.36 / L)); }
+      run -= L;
     }
+    g.stroke({ width: 0.36, color: 0xaf9f74, alpha: 0.9 });
   }
 
   private setSeaLines(f: Frame): void {
-    const g = this.seaLayer.clear(), w = this.w, px = 1 / this.cam.z;
+    const g = this.seaLayer.clear(), w = this.w, px = this.unit / this.cam.z;
     const draw = (p: number[]) => p.forEach((c, i) => { const x = (c % w) + 0.5, y = Math.floor(c / w) + 0.5; if (i) g.lineTo(x, y); else g.moveTo(x, y); });
     let n = 0;
-    for (const r of this.client.roads) if (r.mine) { draw(r.path); n++; }
-    if (n) g.stroke({ width: 1.3 * px, color: 0xf4ecd4, alpha: 0.45 });
+    for (const r of this.client.roads) if (r.mine) { bend(points(r.path)).forEach((q, i) => { if (i) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); }); n++; }
+    if (n) g.stroke({ width: 0.9 * px, color: 0xe6ecf0, alpha: 0.3 });
     n = 0;
     for (const b of f.boats) if (b.route && b.route.length > 1) { draw(b.route); n++; }
-    if (n) g.stroke({ width: 2 * px, color: 0xffffff, alpha: 0.9 });
+    if (n) g.stroke({ width: 1.6 * px, color: 0xffffff, alpha: 0.85 });
   }
 
   private setCities(): void {
@@ -387,21 +407,25 @@ export class MapView {
       let v = this.cities.get(c.cell);
       if (!v) {
         fresh = true;
-        const box = new Container(), pic = new Sprite(this.art.cities[0]), flag = new Container(), cloth = new Sprite(this.art.flag), siege = new Sprite(this.art.swords);
-        pic.anchor.set(0.5, 0.6);
+        const box = new Container(), flag = new Container(), cloth = new Sprite(this.art.flag), siege = new Sprite(this.art.swords);
+        const pic = (tex: Texture) => { const q = new Sprite(tex); q.anchor.set(0.5); return q; };
+        const hamlet = pic(this.art.hamlets[c.cell % 3]), ring = pic(this.art.marks[0][0]), core = pic(this.art.marks[0][1]);
         siege.anchor.set(0.5);
         flag.addChild(cloth, new Sprite(this.art.pole));
-        const label = this.text(16, 0xfff8e4);
-        box.addChild(pic, flag, siege);
+        const label = this.text(0xffffff), count = this.text(0xffffff);
+        box.addChild(hamlet, ring, core, flag);
         this.cityLayer.addChild(box);
         this.nameLayer.addChildAt(label, 0);
-        v = { box, pic, flag, cloth, label, siege, pier: null, bridge: null, c, x: (c.cell % this.w) + 0.5, y: Math.floor(c.cell / this.w) + 0.5 };
+        this.nameLayer.addChildAt(count, 0);
+        this.nameLayer.addChildAt(siege, 0);
+        v = { box, land: null, landSig: '', hamlet, ring, core, flag, cloth, label, count, siege, pier: null, bridge: null, c, x: (c.cell % this.w) + 0.5, y: Math.floor(c.cell / this.w) + 0.5 };
         this.cities.set(c.cell, v);
       }
       v.c = c;
       v.cloth.tint = this.client.nations[c.owner].color;
-      const text = c.ruin ? 'xaroba' : `${c.name} ${short(c.pop)}`;
-      if (v.label.text !== text) v.label.text = text;
+      if (v.label.text !== c.name) v.label.text = c.name;
+      const pop = c.ruin ? 'xaroba' : short(c.pop);
+      if (v.count.text !== pop) v.count.text = pop;
       const now = this.client.frame?.time ?? 0;
       const extra = (at: number | undefined, cell: number, old: Sprite | null, tex: Texture): Sprite | null => {
         const on = at !== undefined && at <= now && cell >= 0;
@@ -409,8 +433,8 @@ export class MapView {
           const s = new Sprite(tex);
           s.anchor.set(0.5);
           s.position.set((cell % this.w) + 0.5, Math.floor(cell / this.w) + 0.5);
-          s.scale.set(3.4 / tex.width);
-          this.cityLayer.addChildAt(s, 0);
+          s.scale.set(TREE);
+          this.townLayer.addChild(s);
           return s;
         }
         if (!on && old) old.destroy();
@@ -423,7 +447,7 @@ export class MapView {
   }
 
   private setNames(): void {
-    const { labels, nations, live, player } = this.client;
+    const { labels, nations, live } = this.client;
     const seen = ++this.nameStamp;
     let top = 0;
     for (const n of live) if (n.alive && !nations[n.id].minor && n.cells > (live[top]?.cells ?? 0)) top = n.id;
@@ -431,10 +455,10 @@ export class MapView {
     for (const l of labels) {
       let v = this.names.get(l.n);
       if (!v) {
-        const box = new Container(), pop = this.text(24, 0x17110b, false);
+        const box = new Container(), pop = this.text(0x0d0a07, this.sum);
         // Har harf alohida: nom yerning egilishiga qarab yoy bo'ylab yoziladi
-        const letters = [...nations[l.n].name.toUpperCase()].map((ch) => { const t = this.text(48, l.n === player ? 0x2b1503 : 0x17110b, false); t.text = ch; return t; });
-        const wide = letters.map((t) => (t.text === ' ' ? 0.3 : t.width / 48));
+        const letters = [...nations[l.n].name.toUpperCase()].map((ch) => { const t = this.text(0x0d0a07, this.ink); t.text = ch; return t; });
+        const wide = letters.map((t) => (t.text === ' ' ? 0.3 : t.width / NAME));
         box.addChild(...letters, pop);
         this.nameLayer.addChild(box);
         v = { box, letters, wide, half: 0, bow: 0, tb: 0, tl: 0, len: 0, pop, x: l.x, y: l.y, a: l.angle, size: 0, tx: 0, ty: 0, ta: 0, ts: 0, fresh: true, seen: 0 };
@@ -446,7 +470,7 @@ export class MapView {
       v.ty = l.y;
       v.ta = l.angle;
       v.tb = l.bow;
-      v.ts = Math.min((l.len * 0.8) / wide, l.thick * 0.6);
+      v.ts = Math.min((l.len * 0.86) / wide, l.thick * 0.62);
       v.tl = Math.min(l.len * 0.8, wide * v.ts * 1.7);
       v.pop.text = short(live[l.n].pop);
       if (v.fresh) { v.fresh = false; v.x = l.x; v.y = l.y; v.a = l.angle; v.size = v.ts; v.bow = v.tb; v.len = v.tl; }
@@ -467,7 +491,7 @@ export class MapView {
     }
   }
   floatText(cell: number, text: string, tint: number): void {
-    const t = this.text(20, tint);
+    const t = this.text(tint);
     t.text = text;
     this.addFx(t, cell, 2.2, 'text', 0);
   }
@@ -489,37 +513,37 @@ export class MapView {
     const box = new Container({ isRenderGroup: false });
     const wd = this.client.world!, t = wd.terrain, { w, h } = this;
     const near = this.client.cities.filter((c) => Math.abs((c.cell % w) - (cx + 0.5) * CHUNK) < 32 && Math.abs(Math.floor(c.cell / w) - (cy + 0.5) * CHUNK) < 32);
-    const put = (tex: Texture, x: number, y: number, size: number) => {
+    const put = (tex: Texture, x: number, y: number) => {
       const s = new Sprite(tex);
-      s.anchor.set(0.5, 0.92);
+      s.anchor.set(0.5, 0.8);
       s.position.set(x, y);
-      s.scale.set(size / 16);
+      s.scale.set(TREE);
+      s.zIndex = y;
       box.addChild(s);
     };
+    const wood = (c: number) => t[c] === T.FOREST;
     for (let y = cy * CHUNK; y < Math.min(h, (cy + 1) * CHUNK); y++) for (let x = cx * CHUNK; x < Math.min(w, (cx + 1) * CHUNK); x++) {
       const c = y * w + x, k = t[c];
       if (!k || k === T.RIVER) continue;
-      const a = cellHash(c, 1);
-      const p = k === T.FOREST ? 0.8 : k === T.SWAMP ? 0.2 : k === T.GRASS ? 0.05 : k === T.STEPPE ? 0.025 : k === T.DESERT ? 0.008 : 0.07;
+      const a = cellHash(c, 1), v = cellHash(c, 4);
+      const thick = k === T.FOREST && x > 1 && y > 1 && x < w - 2 && y < h - 2 && wood(c - 1) && wood(c + 1) && wood(c - w) && wood(c + w);
+      const p = k === T.FOREST ? (thick ? 0.52 : 0.42) : k === T.SWAMP ? 0.14 : k === T.GRASS ? 0.022 : k === T.STEPPE ? 0.012 : k === T.DESERT ? 0.004 : 0.05;
       if (a > p) continue;
-      if (near.some((q) => Math.abs((q.cell % w) - x) < 6.5 && Math.abs(Math.floor(q.cell / w) - y) < 5)) continue;
-      const jx = x + 0.2 + cellHash(c, 2) * 0.6, jy = y + 0.4 + cellHash(c, 3) * 0.6, v = cellHash(c, 4);
-      if (k === T.MOUNTAIN || k === T.SNOW) put(this.art.rocks[k === T.SNOW ? 1 : 0], jx, jy, 1.7 + v * 1.3);
-      else if (k === T.DESERT) put(this.art.trees[3], jx, jy, 2);
-      else if (k === T.STEPPE) put(this.art.trees[4], jx, jy, 1.5);
-      else {
-        const cold = y / h + (v - 0.5) * 0.3 < 0.4;
-        put(this.art.trees[cold ? 2 : v > 0.85 ? 4 : v > 0.45 ? 1 : 0], jx, jy, 1.7 + v * 0.7);
-      }
+      if (near.some((q) => Math.abs((q.cell % w) - x) < 5 && Math.abs(Math.floor(q.cell / w) - y) < 4.5)) continue;
+      const jx = x + 0.2 + cellHash(c, 2) * 0.6, jy = y + 0.3 + cellHash(c, 3) * 0.6, pick = <X,>(l: X[]) => l[Math.floor(v * l.length)];
+      if (k === T.MOUNTAIN || k === T.SNOW) put(k === T.SNOW ? this.art.rocks[2] : this.art.rocks[v > 0.5 ? 1 : 0], jx, jy);
+      else if (k === T.FOREST) put(thick && a < 0.19 ? pick(this.art.grove) : v > 0.88 ? pick(this.art.teal) : pick(this.art.small), jx, jy);
+      else put(k === T.GRASS && v < 0.35 ? this.art.small[c % 4] : pick(this.art.lone), jx, jy);
     }
+    box.children.sort((a, b) => a.y - b.y);
     return box;
   }
 
   private updateNature(): void {
-    const z = this.cam.z, show = z > 5.5;
+    const z = this.cam.z, Z = this.near, show = Z > 6.5;
     this.nature.visible = show;
     if (!show) return;
-    this.nature.alpha = Math.min(1, (z - 5.5) / 1.5);
+    this.nature.alpha = Math.min(1, (Z - 6.5) / 1.5);
     const s = this.app.screen;
     const x0 = Math.max(0, Math.floor((this.cam.x - s.width / 2 / z - 2) / CHUNK)), x1 = Math.min(Math.ceil(this.w / CHUNK) - 1, Math.floor((this.cam.x + s.width / 2 / z + 2) / CHUNK));
     const y0 = Math.max(0, Math.floor((this.cam.y - s.height / 2 / z - 2) / CHUNK)), y1 = Math.min(Math.ceil(this.h / CHUNK) - 1, Math.floor((this.cam.y + s.height / 2 / z + 3) / CHUNK));
@@ -547,12 +571,22 @@ export class MapView {
     if (!this.mesh) return;
     this.time += dt;
     const g = this.goal, s = this.app.screen;
+    this.unit = uiScale();
     const pan = (420 * dt) / this.cam.z;
     if (this.keys.has('a') || this.keys.has('arrowleft')) g.x -= pan;
     if (this.keys.has('d') || this.keys.has('arrowright')) g.x += pan;
     if (this.keys.has('w') || this.keys.has('arrowup')) g.y -= pan;
     if (this.keys.has('s') || this.keys.has('arrowdown')) g.y += pan;
-    g.z = Math.max(this.minZoom(), Math.min(30, g.z));
+    if (this.menu) {
+      const a = (this.drift += dt * 0.012), z = 3.15 * this.unit;
+      this.goal.z = z;
+      g.z = z;
+      const c = this.stage;
+      g.x = (c % this.w) + 45 * Math.cos(a) - this.menu.left / 2 / z;
+      g.y = Math.floor(c / this.w) + 30 * Math.sin(a * 1.3) + 14;
+      if (this.drift <= dt * 0.013) this.cam = { ...g };
+    }
+    g.z = Math.max(this.minZoom(), Math.min(26 * this.unit, g.z));
     g.x = Math.max(0, Math.min(this.w, g.x));
     g.y = Math.max(0, Math.min(this.h, g.y));
     const k = 1 - Math.exp(-dt * 14);
@@ -564,14 +598,16 @@ export class MapView {
     this.root.position.set(s.width / 2 - this.cam.x * z, s.height / 2 - this.cam.y * z);
     const u = this.mesh.shader!.resources.map.uniforms;
     u.uScale = z;
+    u.uUnit = this.unit;
     u.uTime = this.time;
-    u.uPlay = this.client.frame?.started ? 1 : 0;
+    u.uPlay = this.client.frame?.started || this.client.demo ? 1 : 0;
     u.uHover = this.hover;
     const pk = this.pick;
     u.uPick.set(pk ? [pk.cell % this.w, Math.floor(pk.cell / this.w), pk.r, pk.own ? 2 : 1] : [0, 0, 0, 0]);
-    u.uPickColor = this.pickColor;
     if (this.ownerDirty) { this.ownerDirty = false; this.ownerSrc!.update(); }
     this.updateNature();
+    // Boshqa o'yin yuklanayotganda davlatlar ro'yxati bir lahza bo'sh turadi
+    if (!this.client.nations.length) return;
     this.updateCities(z);
     this.updateUnits(z, dt);
     this.updateNames(z, dt);
@@ -579,33 +615,70 @@ export class MapView {
   }
 
   private updateCities(z: number): void {
-    const far = z < 2.6, now = this.client.frame?.time ?? 0;
+    const Z = this.near, U = this.unit, close = Z > CLOSE, now = this.client.frame?.time ?? 0;
+    const war = new Set(this.client.frame?.wars.map((w) => w.foe)), sw = this.app.screen.width / 2 / z + 8, sh = this.app.screen.height / 2 / z + 8;
+    let made = 0;
+    this.townLayer.visible = close;
     for (const v of this.cities.values()) {
-      const c = v.c, lv = c.level - 1, siege = !c.ruin && now - c.hit < 6;
+      const c = v.c, siege = !c.ruin && now - c.hit < 6, foe = war.has(c.owner), inView = Math.abs(v.x - this.cam.x) < sw && Math.abs(v.y - this.cam.y) < sh;
+      v.box.visible = v.label.visible = v.count.visible = v.siege.visible = false;
+      if (v.land) v.land.visible = inView;
+      if (!inView || (!this.client.demo && !this.client.frame?.started && !close)) continue;
       const walls = c.b.walls !== undefined && c.b.walls <= now;
-      v.pic.texture = c.ruin ? this.art.ruin : far ? this.art.dots[c.capital ? 1 : 0] : (walls ? this.art.walled : this.art.cities)[lv];
-      v.box.visible = !c.ruin || !far;
-      v.pic.anchor.set(0.5, far ? 0.5 : 0.6);
-      const width = far ? (c.capital ? 14 : 9) : Math.max((9 + lv * 1.6) * z, 32 + lv * 6);
+      if (close && made < 2) {
+        const sig = `${c.level}${walls}${c.ruin}${c.capital}`;
+        if (sig !== v.landSig) { made++; v.landSig = sig; this.buildTown(v, walls); }
+      }
+      const star = c.capital ? 1 : 0, big = c.level > 1 || c.capital;
+      v.box.visible = true;
       v.box.position.set(v.x, v.y);
-      v.box.scale.set(1 / z);
-      v.pic.scale.set(width / (far ? 11 : 64));
-      v.pic.tint = siege && Math.sin(this.time * 9) > 0.3 ? 0xffb39c : 0xffffff;
-      v.siege.visible = siege;
-      v.siege.scale.set(1.5 + 0.2 * Math.sin(this.time * 6));
-      v.siege.position.set(width * 0.42, -width * 0.3);
-      v.flag.visible = !far && !c.ruin;
-      const fs = Math.max(0.9, width / 60);
-      v.flag.scale.set(fs);
-      v.flag.position.set(-6 * fs, -width * 0.42 - 12 * fs);
-      v.cloth.scale.x = 1 + 0.06 * Math.sin(this.time * 5 + v.x);
-      const at = v.y + (width * 0.33 + 9) / z;
-      v.label.visible = (z > 3.4 || (!c.ruin && (c.capital || siege) && z > 1.9)) && !this.underName(c.owner, v.x, at);
+      v.box.scale.set(U / z);
+      v.hamlet.visible = v.ring.visible = v.core.visible = !close;
+      v.flag.visible = close && !c.ruin;
+      let low: number; // yozuv belgidan qancha pastda
+      if (close) {
+        const k = (z / U) * TREE;
+        v.flag.scale.set(Math.max(1, k));
+        v.flag.position.set(-3 * k, -22 * k - 8);
+        low = (c.ruin ? 14 : 20 + c.level * 6 + (walls ? 8 : 0)) * k + 10;
+      } else {
+        const m = big ? this.art.marks[star] : this.art.dots, size = (star ? 0.44 : big ? 0.40 : 0.32) * (Z < 3 ? 0.9 : 1) + (c.level > 2 ? 0.05 : 0);
+        v.ring.texture = m[0];
+        v.core.texture = m[1];
+        v.ring.scale.set(size);
+        v.core.scale.set(size);
+        v.ring.alpha = c.ruin ? 0.45 : 1;
+        v.core.visible = !c.ruin && (siege || foe);
+        v.core.tint = siege && Math.sin(this.time * 9) > 0 ? 0xffb070 : 0xc22f2f;
+        v.hamlet.visible = big && !c.ruin && Z > 3;
+        v.hamlet.scale.set(0.9 + c.level * 0.12);
+        low = 13 + (star ? 2 : 0);
+      }
+      const at = v.y + (low * U) / z, show = Z > 2.1 || c.capital || siege;
+      if (!show || (!close && this.underName(c.owner, v.x, at))) { v.siege.visible = siege; v.siege.position.set(v.x, v.y - (14 * U) / z); v.siege.scale.set(U / z); continue; }
+      const size = ((Z < 3 ? 10.5 : 11.5) * U) / LABEL / z;
+      v.label.visible = v.count.visible = true;
       v.label.position.set(v.x, at);
-      v.label.tint = siege ? 0xff9b7a : c.ruin ? 0xcdbf9f : 0xfff8e4;
-      v.label.scale.set((c.capital ? 20 : 17) / 48 / z);
-      for (const s of [v.pier, v.bridge]) if (s) s.visible = z > 3.4;
+      v.count.position.set(v.x, at + (12.5 * U) / z);
+      v.label.scale.set(size);
+      v.count.scale.set(size);
+      v.label.tint = siege || foe ? 0xf2a59b : c.ruin ? 0xcfc6b0 : 0xffffff;
+      v.siege.visible = siege || foe;
+      v.siege.scale.set((0.72 * U) / z);
+      v.siege.position.set(v.x - v.label.width / 2 - (7 * U) / z, at);
     }
+    for (const v of this.cities.values()) for (const q of [v.pier, v.bridge]) if (q) q.visible = close;
+  }
+
+  private buildTown(v: CityPic, walls: boolean): void {
+    v.land?.destroy({ texture: true, textureSource: true });
+    const { c } = v, t = this.client.world!.terrain, w = this.w, cx = c.cell % w, cy = Math.floor(c.cell / w);
+    const ok = (dx: number, dy: number) => { const x = cx + dx, y = cy + dy, k = x < 0 || y < 0 || x >= w || y >= this.h ? 0 : t[y * w + x]; return k !== T.SEA && k !== T.RIVER; };
+    v.land = new Sprite(this.art.town(c.cell, Math.max(1, c.level), walls, c.capital || walls || c.level > 2, c.ruin, ok));
+    v.land.anchor.set(0.5);
+    v.land.position.set(v.x, v.y);
+    v.land.scale.set(TREE * (TOWN / v.land.texture.width));
+    this.townLayer.addChildAt(v.land, 0);
   }
 
   /** Shahar yozuvi davlat nomining ustiga tushib qoladimi */
@@ -619,7 +692,9 @@ export class MapView {
 
   private updateUnits(z: number, dt: number): void {
     const k = 1 - Math.exp(-dt * 5);
-    const size = Math.max(1.9 * z, z < 2.6 ? 9 : 15) / 20 / z;
+    const Z = this.near, U = this.unit, px = U / z, tiny = Z < 11;
+    // Uzoqda askar juda mayda rasm bilan chiziladi, yaqinda to'liq
+    const size = tiny ? px * (Z < 3 ? 0.8 : 1) : Math.max(1.15 / 18, px * 0.9);
     const flip = Math.floor(this.time * 5) % 2;
     for (const q of this.squads.values()) {
       for (let i = 0; i < q.men.length; i++) {
@@ -627,45 +702,45 @@ export class MapView {
         m.x += dx * k;
         m.y += dy * k;
         const moving = dx * dx + dy * dy > 0.02;
-        m.s.texture = this.art.soldier(q.color, m.kind)[moving ? (flip + i) % 2 : 0];
-        m.s.position.set(m.x, m.y - (moving && (flip + i) % 2 ? 0.8 / z : 0));
+        m.s.texture = tiny ? this.art.mini(q.color, m.kind) : this.art.soldier(q.color, m.kind)[moving ? (flip + i) % 2 : 0];
+        m.s.position.set(m.x, m.y - (moving && (flip + i) % 2 ? 0.7 * px : 0));
         m.s.scale.set(Math.abs(dx) > 0.05 && dx < 0 ? -size : size, size);
-        m.s.visible = z > 2.6 || i % 4 === 0;
+        m.s.visible = Z > 2.6 || i % 3 === 0;
       }
       q.label.visible = q.label.text !== '';
-      q.label.position.set(q.cx, q.cy - 1.4 * size * 20 - 6 / z);
-      q.label.scale.set(21 / 48 / z);
+      q.label.position.set(q.cx, q.cy - (tiny ? 13 : 24) * px);
+      q.label.scale.set((12.5 / LABEL) * px);
     }
-    const flip2 = Math.floor(this.time * 4) % 2, near = z > 3.2;
+    const flip2 = Math.floor(this.time * 4) % 2, near = Z > 3;
+    if (this.roadNear !== null && this.roadNear !== Z > CLOSE - 1) this.setRoads();
     this.roadLayer.visible = near;
-    this.roadLayer.alpha = Math.min(1, (z - 3.2) / 1.2);
     for (const v of this.walkers.values()) {
       v.x += (v.tx - v.x) * k;
       v.y += (v.ty - v.y) * k;
-      v.s.visible = near || (v.sea && v.owner === this.client.player && z > 1.6);
+      v.s.visible = near || (v.sea && v.owner === this.client.player && Z > 1.6);
       if (!v.s.visible) continue;
-      const q = Math.max(v.sea ? 2.2 * z : 1.7 * z, v.sea ? 15 : 13) / (v.sea ? 28 : 20) / z;
-      if (!v.sea) v.s.texture = this.art.camel(this.client.nations[v.owner].color)[flip2];
+      const q = v.sea ? Math.max(1.3 / 26, 0.62 * px) : Math.max(1.05 / 22, 0.55 * px);
+      if (!v.sea) v.s.texture = this.art.cart(this.client.nations[v.owner].color)[flip2];
       v.s.scale.set(v.s.scale.x < 0 ? -q : q, q);
       v.s.position.set(v.x, v.y);
     }
     for (const m of this.marks) if (m.visible) {
       const bad = m.texture === this.art.alarm;
-      m.scale.set((bad ? 1.6 + 0.25 * Math.sin(this.time * 7) : 1.5) / z);
+      m.scale.set((bad ? 1 + 0.15 * Math.sin(this.time * 7) : 1.15) * px);
     }
     for (const b of this.boats.values()) {
       b.x += (b.tx - b.x) * k;
       b.y += (b.ty - b.y) * k;
-      const bs = Math.max(3 * z, 20) / 28 / z;
+      const bs = Math.max(1.6 / 26, 0.85 * px);
       b.s.scale.set(b.s.scale.x < 0 ? -bs : bs, bs);
-      b.s.position.set(b.x, b.y + (Math.sin(this.time * 3 + b.tx) * 1) / z);
-      b.label.position.set(b.x, b.y - bs * 24);
-      b.label.scale.set(19 / 48 / z);
+      b.s.position.set(b.x, b.y + Math.sin(this.time * 3 + b.tx) * 0.7 * px);
+      b.label.position.set(b.x, b.y - bs * 26);
+      b.label.scale.set((12.5 / LABEL) * px);
     }
   }
 
   private updateNames(z: number, dt: number): void {
-    const k = 1 - Math.exp(-dt * 3);
+    const k = 1 - Math.exp(-dt * 3), U = this.unit;
     this.crown ??= this.markLayer.addChild(new Sprite({ texture: this.art.crown, anchor: { x: 0.5, y: 1 } }));
     this.crown.visible = false;
     for (const [id, v] of this.names) {
@@ -675,8 +750,8 @@ export class MapView {
       v.size += (v.ts - v.size) * k;
       v.bow += (v.tb - v.bow) * k;
       v.len += (v.tl - v.len) * k;
-      const px = v.size * z;
-      v.box.visible = px > 6;
+      const px = (v.size * z) / U;
+      v.box.visible = px > 5;
       if (!v.box.visible) continue;
       v.box.position.set(v.x, v.y);
       v.box.rotation = v.a;
@@ -687,15 +762,17 @@ export class MapView {
         const t = v.letters[i], w = v.wide[i] * v.size, cx = x + w / 2, q = v.half ? cx / v.half : 0;
         t.position.set(cx, v.bow * q * q);
         t.rotation = Math.atan((2 * v.bow * q) / (v.half || 1));
-        t.scale.set(v.size / 48);
+        t.scale.set(v.size / NAME);
         x += w + gap;
       }
-      v.pop.scale.set((v.size * 0.42) / 48);
-      v.pop.position.set(0, v.size * 0.66);
-      v.pop.visible = px > 17;
-      v.box.alpha = px > 110 ? Math.max(0.14, 0.85 - (px - 110) / 160) : Math.min(0.85, (px - 5) / 5);
+      const small = Math.min(v.size * 0.4, (24 * U) / z);
+      v.pop.scale.set(small / 40);
+      v.pop.position.set(0, v.bow * 0.1 + v.size * 0.52 + small * 0.3);
+      v.pop.alpha = 0.72;
+      v.pop.visible = px > 15;
+      v.box.alpha = px > 130 ? Math.max(0.16 * Math.max(0, Math.min(1, (13 - z / U) / 4)), 0.92 - (px - 130) / 170) : Math.min(0.92, (px - 4) / 4);
       if (id === this.leader && px > 10) {
-        const s = Math.max(1, Math.min(2, px / 26)) / z;
+        const s = (Math.max(0.7, Math.min(1.5, px / 40)) * U) / z;
         this.crown.visible = true;
         this.crown.scale.set(s);
         this.crown.alpha = Math.max(0.3, v.box.alpha);
@@ -710,12 +787,12 @@ export class MapView {
       const p = e.t / e.life;
       if (p >= 1) { e.o.destroy(); return false; }
       if (e.kind === 'ring') {
-        const d = (6 + 30 * p) / z, a = (e.o as Container & { dir: number }).dir;
+        const d = ((4 + 22 * p) * this.unit) / z, a = (e.o as Container & { dir: number }).dir;
         e.o.position.set(e.x + Math.cos(a) * d, e.y + Math.sin(a) * d);
-        e.o.scale.set(((1 - p) * 0.9) / z);
+        e.o.scale.set(((1 - p) * 0.8 * this.unit) / z);
       } else {
-        e.o.position.set(e.x, e.y - (26 + 26 * p) / z);
-        e.o.scale.set(21 / 48 / z);
+        e.o.position.set(e.x, e.y - ((24 + 22 * p) * this.unit) / z);
+        e.o.scale.set(((12.5 / LABEL) * this.unit) / z);
       }
       e.o.alpha = Math.min(1, (1 - p) * 2);
       return true;
@@ -738,7 +815,7 @@ export class MapView {
   }
 
   zoomAt(factor: number, sx: number, sy: number): void {
-    const g = this.goal, z = Math.max(this.minZoom(), Math.min(30, g.z * factor));
+    const g = this.goal, z = Math.max(this.minZoom(), Math.min(26 * this.unit, g.z * factor));
     const ox = sx - this.app.screen.width / 2, oy = sy - this.app.screen.height / 2;
     g.x += ox / g.z - ox / z;
     g.y += oy / g.z - oy / z;
@@ -799,4 +876,20 @@ export class MapView {
     on(window, 'keyup', (e: KeyboardEvent) => { this.keys.delete(e.key.toLowerCase()); });
     on(window, 'blur', () => this.keys.clear());
   }
+}
+
+const points = (p: number[]): { x: number; y: number }[] => Array.from({ length: p.length / 2 }, (_, i) => ({ x: p[i * 2], y: p[i * 2 + 1] }));
+
+/** Siniq chiziqni silliqlaydi (Chaikin, ikki marta) */
+function bend(p: { x: number; y: number }[]): { x: number; y: number }[] {
+  for (let k = 0; k < 2 && p.length > 2; k++) {
+    const q = [p[0]];
+    for (let i = 0; i + 1 < p.length; i++) {
+      const a = p[i], b = p[i + 1];
+      q.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    q.push(p[p.length - 1]);
+    p = q;
+  }
+  return p;
 }

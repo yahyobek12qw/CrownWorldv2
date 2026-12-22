@@ -2,11 +2,31 @@ import { Texture } from 'pixi.js';
 
 /** Barcha rasm shu yerda, kod bilan piksel-piksel chiziladi. Umumiy palitra: */
 export const INK = {
-  line: '#2a2019', leaf1: '#2f5a34', leaf2: '#45793f', leaf3: '#6a9c4c', pine1: '#24493a', pine2: '#33664b', pine3: '#4f8560',
-  bark: '#5a3f28', clay1: '#a9794c', clay2: '#cfa36b', clay3: '#e9cb95', roof1: '#8c5a38', tile1: '#1f7f7c', tile2: '#2fb3a8', tile3: '#8be8d8',
-  stone1: '#7d7467', stone2: '#a89d8b', stone3: '#cfc6b2', door: '#4a3222', gold: '#f2c14e', skin: '#d9a679', steel: '#c9d2d6', steel2: '#8d979c',
-  soil1: '#8a6a3e', soil2: '#a78549', crop: '#c9b04a', snow: '#f2f4f2', felt: '#e6ddc8', felt2: '#bfae8d', wood: '#7b5434',
+  line: '#1c1712', bark: '#7c4a35', bark2: '#5b3527', roof1: '#7d3526', roof2: '#a04a33', roof3: '#c4674a', wall: '#dccfae', wall2: '#b3a383',
+  stone0: '#5f5a50', stone1: '#857e70', stone2: '#aaa392', stone3: '#d3ccba', yard: '#8f8868', yard2: '#a59d7a', path: '#c3b083',
+  soil1: '#7f5f3c', soil2: '#96733f', crop1: '#8d9446', crop2: '#a5a853', wheat1: '#b79a55', wheat2: '#cdb26b',
+  gold: '#f0b93f', gold2: '#a8701f', skin: '#d8a67c', steel: '#c4cbd0', steel2: '#7f8990', wood: '#7a5535', wood2: '#573a25', sail: '#efe8d4', sail2: '#c6bca2',
 };
+type RGB = readonly [number, number, number];
+const GREEN: RGB[] = [[45, 74, 52], [62, 97, 66], [80, 120, 78], [101, 146, 92], [122, 172, 108]];
+const TEAL: RGB[] = [[40, 72, 66], [54, 92, 82], [70, 113, 98], [86, 135, 113], [106, 158, 130]];
+const OLIVE: RGB[] = [[52, 68, 42], [68, 88, 50], [86, 108, 60], [106, 130, 72], [128, 153, 86]];
+
+const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
+function dim(c: number, k: number): string {
+  const q = (sh: number) => Math.min(255, (((c >> sh) & 255) * k) | 0);
+  return `rgb(${q(16)},${q(8)},${q(0)})`;
+}
+/** Har shahar va daraxt o'ziga xos, lekin doim bir xil chiqadigan tasodif */
+export function dice(seed: number): () => number {
+  let s = Math.imul(seed ^ 0x9e3779b1, 0x85ebca6b) >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), s | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 class Pen {
   readonly c: HTMLCanvasElement;
@@ -15,15 +35,31 @@ class Pen {
     this.c = document.createElement('canvas');
     this.c.width = w;
     this.c.height = h;
-    this.g = this.c.getContext('2d')!;
+    this.g = this.c.getContext('2d', { willReadFrequently: true })!;
   }
-  r(col: string, x: number, y: number, w = 1, h = 1): this { this.g.fillStyle = col; this.g.fillRect(x, y, w, h); return this; }
+  r(col: string, x: number, y: number, w = 1, h = 1): this { this.g.fillStyle = col; this.g.fillRect(Math.round(x), Math.round(y), w, h); return this; }
   /** To'ldirilgan ellips, tekislashsiz */
   e(col: string, cx: number, cy: number, rx: number, ry: number): this {
     for (let y = Math.ceil(-ry); y <= ry; y++) {
       const k = Math.floor(rx * Math.sqrt(Math.max(0, 1 - (y * y) / (ry * ry))) + 0.3);
       this.r(col, Math.round(cx) - k, Math.round(cy) + y, 2 * k + 1, 1);
     }
+    return this;
+  }
+  /** Burilgan to'rtburchak ichidagi har piksel uchun: u, v = 0..1 */
+  quad(cx: number, cy: number, w: number, h: number, a: number, f: (u: number, v: number) => string | null): this {
+    const c = Math.cos(a), s = Math.sin(a), R = Math.ceil(Math.hypot(w, h) / 2);
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+      const u = (x * c + y * s) / w + 0.5, v = (-x * s + y * c) / h + 0.5;
+      if (u < 0 || v < 0 || u >= 1 || v >= 1) continue;
+      const col = f(u, v);
+      if (col) this.r(col, cx + x, cy + y);
+    }
+    return this;
+  }
+  line(col: string, x0: number, y0: number, x1: number, y1: number, w: number): this {
+    const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+    for (let i = 0; i <= n; i++) this.r(col, x0 + ((x1 - x0) * i) / n - w / 2, y0 + ((y1 - y0) * i) / n - w / 2, w, w);
     return this;
   }
   /** Shakl atrofiga 1 piksel kontur */
@@ -33,200 +69,248 @@ class Pen {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) this.r(col, x, y);
     return this;
   }
-  tex(): Texture {
+  /** Ostiga o'ng pastga tushgan yumshoq soya qo'yadi */
+  shade(dx: number, dy: number, a = 0.28): Pen {
+    const p = new Pen(this.w, this.h), q = new Pen(this.w, this.h);
+    q.g.drawImage(this.c, dx, dy);
+    q.g.globalCompositeOperation = 'source-in';
+    q.r(`rgba(24,30,22,${a})`, 0, 0, this.w, this.h);
+    p.g.drawImage(q.c, 0, 0);
+    p.g.drawImage(this.c, 0, 0);
+    return p;
+  }
+  tex(smooth = false): Texture {
     const t = Texture.from(this.c);
-    t.source.scaleMode = 'nearest';
+    t.source.scaleMode = smooth ? 'linear' : 'nearest';
     return t;
   }
 }
 
-function leafy(v: number): Pen {
-  const p = new Pen(16, 16);
-  p.r(INK.bark, 7, 11, 2, 4);
-  p.e(INK.leaf1, 7.5, 7, 5, 4.5).e(INK.leaf2, 7 - v, 6, 4, 3.4).e(INK.leaf3, 6 + v, 4, 2, 1.5);
-  p.r(INK.leaf3, 9, 6).r(INK.leaf1, 5, 8, 2).r(INK.leaf1, 9, 9, 2);
-  return p.outline('#1f3a26');
-}
-function pine(): Pen {
-  const p = new Pen(16, 16);
-  p.r(INK.bark, 7, 13, 2, 2);
-  for (const [y, k] of [[1, 0], [2, 1], [3, 1], [4, 2], [5, 1], [6, 2], [7, 3], [8, 4], [9, 2], [10, 4], [11, 5], [12, 5]]) {
-    p.r(INK.pine1, 7 - k, y, 2 + 2 * k).r(INK.pine2, 7 - k, y, 1 + k).r(INK.pine3, 7 - k, y);
+/** Daraxt toji: sharsimon do'mboqlar, yorug'lik chap yuqoridan, besh xil yashil */
+function tree(seed: number, blobs: number, spread: number, tone: RGB[], tall = 3): Pen {
+  const rnd = dice(seed), R = blobs > 1 ? 5.2 : 4.6;
+  const W = Math.ceil(2 * (spread + R) + 8), H = Math.ceil(1.75 * spread + 2 * R + tall + 7);
+  const p = new Pen(W, H), cx = W / 2 - 1, cy = H - tall - 4 - R * 0.8 - spread * 0.75;
+  const list = Array.from({ length: blobs }, (_, i) => {
+    const a = i * 2.4 + rnd(), d = blobs > 1 ? spread * Math.sqrt((i + 0.4) / blobs) : 0;
+    return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.78, r: R * (0.75 + rnd() * 0.5), k: rnd() * 0.5 - 0.25 };
+  }).sort((a, b) => a.y - b.y);
+  // Tana
+  for (const b of list) if (blobs < 3 || b.y > cy + spread * 0.35) p.r(INK.bark, b.x - 1, b.y + b.r - 1, 2, tall + 1).r(INK.bark2, b.x, b.y + b.r - 1, 1, tall + 1);
+  for (const b of list) for (let y = Math.floor(-b.r); y <= b.r; y++) for (let x = Math.floor(-b.r); x <= b.r; x++) {
+    const d = Math.hypot(x, y) / b.r;
+    if (d > 1 || (d > 0.82 && rnd() > 0.72)) continue;
+    const X = Math.round(b.x + x), Y = Math.round(b.y + y);
+    // Butun tojning balandligi ham hisobga olinadi: o'rtasi yorug', cheti qorong'i
+    const whole = blobs > 2 ? -((X - cx) + (Y - cy) * 1.2) / (spread + R) * 0.9 : 0;
+    const v = 2.1 - ((x + y * 1.15) / b.r) * 1.35 + whole + b.k + (rnd() - 0.5) * 0.7 - (d > 0.86 ? 0.7 : 0);
+    const q = tone[Math.max(0, Math.min(4, Math.round(v)))];
+    p.r(`rgb(${q[0]},${q[1]},${q[2]})`, X, Y);
   }
-  return p.outline('#17332a');
+  return p.shade(2, 1, 0.3);
 }
-function palm(): Pen {
-  const p = new Pen(16, 16);
-  p.r(INK.bark, 8, 6, 1, 9).r(INK.clay1, 7, 9, 1, 6);
-  p.r(INK.leaf2, 3, 5, 10).r(INK.leaf3, 4, 4, 8).r(INK.leaf2, 2, 6, 3).r(INK.leaf2, 11, 6, 3).r(INK.leaf1, 2, 7, 1, 2).r(INK.leaf1, 13, 7, 1, 2).r(INK.leaf1, 5, 6, 1, 3).r(INK.leaf1, 10, 6, 1, 3).r(INK.leaf3, 7, 2, 2, 3);
-  return p.outline('#1f3a26');
-}
-function bush(): Pen {
-  const p = new Pen(16, 16);
-  p.e(INK.leaf1, 7.5, 12, 4, 2.4).e(INK.leaf2, 7, 11, 3, 1.6).r(INK.leaf3, 5, 10, 2);
-  return p.outline('#2c4527');
-}
-function rock(snow: boolean): Pen {
-  const p = new Pen(24, 20);
-  for (let y = 0; y < 16; y++) {
-    const k = Math.round(y * 0.62 + (y % 3 === 0 ? 1 : 0));
-    p.r(INK.stone1, 12 - k, y + 2, 2 * k + 1).r(INK.stone2, 12 - k, y + 2, k + 1);
-    if (y < (snow ? 9 : 4)) p.r(INK.snow, 12 - k, y + 2, k + 1).r('#c5d0d4', 12, y + 2, Math.max(1, k));
+function rock(seed: number, snow: boolean): Pen {
+  const p = new Pen(22, 16), rnd = dice(seed);
+  for (let k = 0; k < 3; k++) {
+    const cx = 5 + k * 5 + rnd() * 2, top = 3 + rnd() * 5, r = 3 + rnd() * 2;
+    for (let y = 0; y + top < 13; y++) {
+      const q = Math.round(Math.min(r, 1 + y * 0.7));
+      p.r(INK.stone1, cx - q, top + y, 2 * q).r(INK.stone2, cx - q, top + y, q).r(INK.stone0, cx + q - 1, top + y);
+      if (y < (snow ? 5 : 1)) p.r(snow ? '#eceadf' : INK.stone3, cx - q, top + y, q + 1);
+    }
   }
-  p.r(INK.stone3, 8, 10, 1, 4).r(INK.stone3, 6, 14, 2, 2).r('#5e574d', 14, 11, 1, 5).r('#5e574d', 17, 14, 1, 3);
-  return p.outline('#4a4239');
+  return p.shade(2, 1, 0.26);
 }
 
-function house(p: Pen, x: number, y: number, w: number, h: number, dome = false): void {
-  p.r(INK.clay2, x, y, w, h).r(INK.clay1, x + w - 2, y, 2, h).r(INK.clay3, x, y, w, 1).r(INK.door, x + (w >> 1) - 1, y + h - 3, 2, 3);
-  if (dome) { p.e(INK.tile1, x + (w >> 1), y - 1, w / 2 - 1, 2.6).e(INK.tile2, x + (w >> 1) - 1, y - 1, w / 2 - 2, 2).r(INK.tile3, x + (w >> 1) - 2, y - 2); p.r(INK.clay3, x, y, w, 1); }
+function house(p: Pen, cx: number, cy: number, w: number, h: number, a: number): void {
+  // Devor pastki qirrada ko'rinadi, tomi ikki nishabli
+  p.quad(cx + 1.5, cy + 2.5, w, h + 2, a, () => 'rgba(30,32,22,.3)');
+  p.quad(cx, cy + 2, w, h, a, () => INK.wall).quad(cx + w * 0.3, cy + 2, w * 0.4, h, a, () => INK.wall2);
+  p.quad(cx, cy, w, h, a, (u, v) => (v < 0.12 ? INK.roof1 : v < 0.5 ? INK.roof2 : v < 0.9 ? (u < 0.12 ? INK.roof2 : INK.roof3) : INK.roof1));
 }
-function minaret(p: Pen, x: number, y: number, h: number): void {
-  p.r(INK.clay2, x, y, 3, h).r(INK.clay1, x + 2, y, 1, h).r(INK.tile2, x, y + 3, 3).r(INK.tile2, x, y + 8, 3).r(INK.clay3, x - 1, y + 1, 5).r(INK.tile2, x, y - 2, 3, 3).r(INK.tile3, x, y - 2).r(INK.gold, x + 1, y - 4, 1, 2);
-}
-function field(p: Pen, x: number, y: number, w: number, h: number, crop: boolean): void {
-  p.r(INK.soil1, x, y, w, h);
-  for (let i = 0; i < h; i += 2) p.r(crop ? INK.crop : INK.soil2, x, y + i, w);
+function castle(p: Pen, x: number, y: number, s: number, big: boolean): void {
+  p.r('rgba(30,32,22,.3)', x + 3, y + 3, s, s);
+  p.r(INK.yard, x, y, s, s);
+  for (let i = 0; i < s * 2; i++) p.r(INK.yard2, x + 2 + ((i * 7) % (s - 4)), y + 2 + ((i * 11) % (s - 4)));
+  p.r(INK.path, x + (s >> 1) - 1, y + (s >> 1), 3, s >> 1);
+  const wall = (X: number, Y: number, W: number, H: number) => {
+    p.r(INK.stone2, X, Y, W, H).r(INK.stone1, X, Y + H - 1, W, 1).r(INK.stone1, X + W - 1, Y, 1, H);
+    for (let i = 0; i < Math.max(W, H); i += 2) p.r(INK.stone3, X + (W > H ? i : 0), Y + (W > H ? 0 : i));
+  };
+  wall(x, y, s, 3); wall(x, y, 3, s); wall(x + s - 3, y, 3, s); wall(x, y + s - 3, s, 3);
+  p.r(INK.wood2, x + (s >> 1) - 1, y + s - 3, 3, 3);
+  // Ichki saroy
+  house(p, x + s / 2, y + s * 0.34, s * 0.62, s * 0.24, 0);
+  if (big) house(p, x + s * 0.24, y + s * 0.62, s * 0.18, s * 0.3, 0);
+  for (const [X, Y] of [[x - 2, y - 2], [x + s - 4, y - 2], [x - 2, y + s - 4], [x + s - 4, y + s - 4]]) {
+    p.r(INK.stone0, X, Y, 6, 7).r(INK.stone3, X, Y, 6, 5).r(INK.stone1, X + 1, Y + 1, 4, 3).r(INK.stone2, X + 2, Y + 2, 2, 1).r(INK.stone2, X, Y + 5, 6, 1);
+  }
 }
 
-/** Shahar: 1 qishloq, 2 shaharcha, 3 shahar, 4 buyuk shahar */
-function city(level: number, walls: boolean): Pen {
-  const p = new Pen(64, 48);
-  field(p, 3, 30, 10, 7, true);
-  field(p, 50, 14, 10, 6, false);
-  if (level > 1) { field(p, 48, 33, 11, 7, true); field(p, 5, 13, 9, 6, false); }
-  const q = new Pen(64, 48);
-  if (walls) {
-    // Orqa devor
-    q.r(INK.stone2, 15, 14, 34, 4).r(INK.stone3, 15, 13, 34, 1);
-    for (let x = 15; x < 49; x += 3) q.r(INK.stone3, x, 12, 2, 1);
+export const TOWN = 176; // shahar rasmi 11 x 11 katak, har katak 16 piksel
+/** Shahar atrofi: ekinzor, so'qmoq, uylar va qal'a. ok: shu nuqtaga (katakda) qurish mumkinmi */
+function town(seed: number, level: number, walls: boolean, keep: boolean, ruined: boolean, ok: (dx: number, dy: number) => boolean): Pen {
+  const p = new Pen(TOWN, TOWN), rnd = dice(seed), M = TOWN / 2;
+  const free = (x: number, y: number, r: number) => [[-r, -r], [r, -r], [-r, r], [r, r], [0, 0]].every(([a, b]) => ok(Math.floor((x + a - M) / 16 + 0.5), Math.floor((y + b - M) / 16 + 0.5)));
+  const base = rnd() * 6.3;
+  if (!ruined) for (let i = 0; i < 3 + level; i++) {
+    const a = base + i * 2.1 + rnd() * 0.5, d = 44 + rnd() * 26, x = M + Math.cos(a) * d, y = M + Math.sin(a) * d * 0.8;
+    if (!free(x, y, 13)) continue;
+    p.line(INK.path + '99', M, M, x, y, 2);
+    const [c1, c2] = [[INK.soil1, INK.soil2], [INK.crop1, INK.crop2], [INK.wheat1, INK.wheat2]][Math.floor(rnd() * 3)], rows = 4 + Math.floor(rnd() * 3), long = 17 + rnd() * 9;
+    p.g.globalAlpha = 0.8;
+    p.quad(x, y, long, 13 + rnd() * 5, a + 1.57 * Math.round(rnd() * 2) + rnd() * 0.3, (u) => (Math.floor(u * rows * 2) % 2 ? c1 : c2));
+    p.g.globalAlpha = 1;
   }
-  if (level >= 3) { house(q, 18, 17, 8, 6); house(q, 38, 17, 8, 6, true); }
-  if (level === 4) { minaret(q, 26, 5, 17); minaret(q, 36, 5, 17); }
-  if (level >= 2) {
-    // Bosh bino: feruza gumbaz
-    q.r(INK.clay2, 28, 16, 9, 10).r(INK.clay1, 35, 16, 2, 10).r(INK.clay3, 28, 16, 9, 1).r(INK.door, 31, 21, 3, 5).r(INK.tile2, 30, 19, 5, 1);
-    q.e(INK.tile1, 32, 13, 4, 3.6).e(INK.tile2, 31, 13, 3, 3).r(INK.tile3, 29, 11, 2, 2).r(INK.gold, 32, 7, 1, 3);
+  const spots: { x: number; y: number; a: number }[] = [];
+  const want = ruined ? 5 : [5, 11, 19, 28][level - 1];
+  for (let k = 0; k < 400 && spots.length < want; k++) {
+    const d = (keep ? 25 : 5) + rnd() * (14 + level * 5 + k * 0.05), a = rnd() * 6.3, x = M + Math.cos(a) * d, y = M + Math.sin(a) * d * 0.85;
+    if (!free(x, y, 4) || spots.some((q) => Math.abs(q.x - x) < 8.5 && Math.abs(q.y - y) < 8)) continue;
+    spots.push({ x, y, a: rnd() > 0.6 ? (rnd() - 0.5) * 0.8 : 0 });
   }
-  house(q, 20, 25, 8, 6);
-  house(q, 31, level > 1 ? 28 : 21, 9, 7, level === 1);
-  if (level >= 2) { house(q, 40, 25, 7, 6); if (level === 2) minaret(q, 42, 11, 13); }
-  if (level === 1) house(q, 24, 33, 6, 5);
-  if (level >= 3) house(q, 22, 31, 6, 5, true);
-  if (level >= 3 && !walls) { house(q, 14, 30, 7, 6); house(q, 45, 31, 7, 6, true); house(q, 33, 37, 8, 5); }
-  if (walls) {
-    q.r(INK.stone2, 14, 37, 36, 5).r(INK.stone1, 14, 41, 36, 1).r(INK.stone3, 14, 36, 36, 1);
-    for (let x = 14; x < 50; x += 3) q.r(INK.stone3, x, 35, 2, 1);
-    for (const x of [12, 47]) { q.r(INK.stone2, x, 31, 5, 12).r(INK.stone3, x, 30, 5, 1).r(INK.stone1, x + 4, 31, 1, 12); q.r(INK.stone2, x, 12, 5, 8).r(INK.stone3, x, 11, 5, 1).r(INK.stone1, x + 4, 12, 1, 8); }
-    q.r(INK.stone3, 28, 33, 9, 10).r(INK.tile2, 29, 34, 7, 1).r(INK.door, 30, 37, 5, 6);
+  for (const s of spots) if (rnd() > 0.5) p.line(INK.path + 'aa', M, M, s.x, s.y + 5, 2);
+  spots.sort((a, b) => a.y - b.y);
+  const s = 24 + level * 3;
+  for (const q of spots) if (q.y < M || !keep) build(q);
+  if (keep) {
+    if (ruined) for (let i = 0; i < 40; i++) p.r([INK.stone1, INK.stone2, INK.stone0][i % 3], M - 13 + rnd() * 24, M - 13 + rnd() * 24, 2 + (i % 3), 2);
+    else castle(p, Math.round(M - s / 2), Math.round(M - s / 2), s, level > 1);
   }
-  q.outline();
-  p.g.drawImage(q.c, 0, 0);
+  for (const q of spots) if (q.y >= M && keep) build(q);
+  if (walls && !ruined) {
+    // Shahar devori: uylarni o'rab turadi
+    const R = 27 + level * 5, n = 10;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283, b = ((i + 1) / n) * 6.283, x = M + Math.cos(a) * R, y = M + Math.sin(a) * R * 0.85, X = M + Math.cos(b) * R, Y = M + Math.sin(b) * R * 0.85;
+      if (i !== 2) p.line(INK.stone0, x, y + 2, X, Y + 2, 2).line(INK.stone2, x, y, X, Y, 2);
+      p.r(INK.stone0, x - 3, y - 3, 6, 7).r(INK.stone3, x - 3, y - 3, 6, 5).r(INK.stone1, x - 2, y - 2, 4, 3);
+    }
+  }
+  function build(q: { x: number; y: number; a: number }): void {
+    if (ruined) { p.r(INK.wall2, q.x - 3, q.y - 2, 6, 5).r(INK.stone0, q.x - 2, q.y - 1, 4, 3).r(INK.wood2, q.x - 1, q.y, 3, 1); return; }
+    const w = 6 + rnd() * 4;
+    house(p, q.x, q.y, w, 5, q.a);
+  }
   return p;
 }
 
-/** Xaroba: qulagan devor va gumbaz */
-function ruin(): Pen {
-  const p = new Pen(64, 48), q = new Pen(64, 48);
-  p.e('#6f6350', 32, 31, 19, 8).e('#7d705a', 31, 30, 14, 5);
-  q.r(INK.stone2, 20, 19, 4, 13).r(INK.stone1, 23, 19, 1, 13).r(INK.stone3, 20, 18, 2, 1).r(INK.stone2, 24, 25, 7, 7).r(INK.stone1, 24, 31, 7, 1).r(INK.stone3, 26, 24, 2, 1);
-  q.r(INK.clay1, 34, 22, 10, 11).r(INK.door, 37, 27, 4, 6).r(INK.tile1, 34, 20, 4, 3).r(INK.tile2, 34, 20, 2, 1).r(INK.clay2, 34, 23, 3, 10).r(INK.stone2, 46, 28, 3, 5).r(INK.stone1, 15, 31, 4, 3).r(INK.stone2, 28, 35, 5, 2);
-  q.outline();
-  p.g.drawImage(q.c, 0, 0);
-  return p;
+/** Karvon: ot va yukli arava, tepadan qiyalab qaralgan */
+function cart(color: number, step: number): Pen {
+  const p = new Pen(22, 13), a = css(color), b = dim(color, 0.7);
+  p.r(INK.wood2, 2, 3, 9, 7).r(INK.wood, 2, 3, 9, 5).r(a, 3, 2, 7, 5).r(b, 3, 6, 7, 1).r(INK.sail2, 5, 3, 2, 2);
+  p.r(INK.line, 3, 9, 2, 2).r(INK.line, 8, 9, 2, 2);
+  p.r('#6b4128', 13, 4, 6, 4).r('#8a5a38', 13, 4, 6, 2).r('#6b4128', 18, 2, 3, 3).r(INK.wood2, 13 + step, 8, 1, 3).r(INK.wood2, 17 - step, 8, 1, 3).r(INK.wood2, 11, 5, 2, 1);
+  return p.outline().shade(1, 1, 0.3);
 }
-/** Karvon: yukli tuya, sarbon davlat rangida */
-function camel(color: number, step: number): Pen {
-  const p = new Pen(20, 18), a = css(color), b = dim(color, 0.68);
-  p.r('#b98a52', 4, 8, 10, 4).r('#d3a56a', 4, 7, 9, 2).r('#d3a56a', 6, 5, 3, 3).r('#b98a52', 14, 5, 2, 6).r('#d3a56a', 14, 3, 4, 2).r('#b98a52', 17, 4, 1, 1);
-  p.r('#8d6538', 5 - step, 12, 1, 4).r('#8d6538', 7 + step, 12, 1, 4).r('#8d6538', 11 - step, 12, 1, 4).r('#8d6538', 13 + step, 12, 1, 4);
-  p.r(a, 9, 5, 4, 5).r(b, 9, 9, 4, 1).r(INK.gold, 9, 7, 4, 1);
+/** Askar. kind: 0 nayzachi, 1 kamonchi, 2 otliq */
+function soldier(color: number, kind: number, step: number): Pen {
+  const p = new Pen(18, 18), a = css(color), b = dim(color, 0.7), c = dim(color, 1.25);
+  if (kind === 2) {
+    p.r('#5f3d28', 3, 9, 10, 4).r('#83583a', 3, 9, 9, 2).r('#5f3d28', 12, 6, 3, 5).r('#83583a', 13, 6, 3, 2);
+    p.r(INK.wood2, 4 + step, 13, 1, 3).r(INK.wood2, 11 - step, 13, 1, 3).r(INK.wood2, 7 - step, 13, 1, 3);
+    p.r(a, 6, 5, 5, 6).r(c, 6, 5, 2, 4).r(b, 6, 9, 5, 2).r(INK.skin, 7, 3, 3, 2).r(INK.steel, 6, 1, 5, 2).r(INK.steel2, 10, 1, 1, 2).r(INK.wood, 13, 0, 1, 9);
+  } else {
+    p.r(INK.wood2, 6 - step, 14, 2, 2).r(INK.wood2, 9 + step, 14, 2, 2);
+    p.r(a, 5, 7, 7, 7).r(c, 5, 7, 2, 6).r(b, 5, 12, 7, 2);
+    p.r(INK.skin, 7, 5, 3, 2).r(INK.steel, 6, 2, 5, 3).r(INK.steel2, 10, 2, 1, 3).r('#eef2f4', 7, 2);
+    if (kind === 0) p.r(INK.wood, 14, 1, 1, 14).r(INK.steel, 14, 0, 1, 3).r(b, 3, 8, 3, 5).r(c, 3, 8, 2, 4);
+    else p.r(INK.wood, 13, 5, 1, 8).r(INK.wood, 12, 4).r(INK.wood, 12, 13).r(INK.wood2, 3, 6, 2, 5);
+  }
+  return p.outline().shade(1, 1, 0.32);
+}
+/** Uzoqdan ko'rinadigan askar: 9 x 9 piksel */
+function mini(color: number, kind: number): Pen {
+  const p = new Pen(10, 10), a = css(color), b = dim(color, 0.66);
+  if (kind === 2) p.r('#6d4830', 1, 5, 6, 2).r('#6d4830', 6, 4, 2, 2).r(a, 3, 2, 3, 4).r(INK.steel, 3, 1, 3, 1);
+  else p.r(a, 2, 3, 5, 4).r(b, 2, 6, 5, 1).r(INK.steel, 3, 1, 3, 2).r(kind ? b : INK.steel2, 7, 2, 1, 4);
+  return p.outline('#1d1814');
+}
+function boat(color: number): Pen {
+  const p = new Pen(26, 26), a = css(color);
+  p.r(INK.wood2, 5, 19, 16, 3).r(INK.wood, 3, 17, 20, 3).r('#9a7046', 3, 17, 20, 1).r(INK.wood, 2, 15, 3, 3).r(INK.wood, 21, 14, 3, 4);
+  p.r(INK.wood2, 13, 2, 1, 15).r(INK.sail, 7, 4, 13, 10).r(INK.sail2, 7, 12, 13, 2).r('#fbf7ea', 8, 5, 5, 4).r(a, 12, 4, 4, 10).r(a, 14, 1, 5, 2);
   return p.outline();
 }
 /** Nishon bayrog'i: buyruq berilgan joy */
 function banner(): Pen {
-  const p = new Pen(16, 22);
-  p.r(INK.bark, 3, 1, 2, 19).r(INK.gold, 3, 0, 2, 1).r('#c9352a', 5, 2, 9, 7).r('#e35a45', 5, 2, 9, 2).r('#8f2019', 5, 8, 9, 1).r('#c9352a', 5, 9, 4, 1);
-  return p.outline();
+  const p = new Pen(22, 26);
+  p.r('#120e0b', 2, 1, 2, 24);
+  for (let x = 0; x < 15; x++) {
+    const y = 3 + Math.round(Math.sin(x * 0.42) * 1.4);
+    p.r('#120e0b', 4 + x, y - 1, 1, 13).r(x > 9 ? '#a23a31' : '#cf4a3e', 4 + x, y, 1, 11).r('#e0675a', 4 + x, y, 1, 2);
+  }
+  return p.r('#120e0b', 19, 3, 1, 11);
 }
 function alarm(): Pen {
   const p = new Pen(15, 15);
-  p.e('#8f2019', 7, 7, 5.6, 5.6).e('#d23b2c', 7, 7, 4.6, 4.6).r('#fff3d6', 6, 3, 2, 5).r('#fff3d6', 6, 10, 2, 2);
+  p.e('#7d1f18', 7, 7, 5.6, 5.6).e('#c8412f', 7, 7, 4.6, 4.6).r('#fff3d6', 6, 3, 2, 5).r('#fff3d6', 6, 10, 2, 2);
   return p.outline();
 }
 function crown(): Pen {
-  const p = new Pen(15, 11);
-  p.r(INK.gold, 2, 6, 11, 3).r('#b87f22', 2, 8, 11, 1).r(INK.gold, 2, 3, 2, 3).r(INK.gold, 11, 3, 2, 3).r(INK.gold, 6, 2, 3, 4).r(INK.gold, 4, 5, 7, 1).r('#fff0b8', 2, 6, 11, 1).r(INK.tile2, 7, 7).r('#c9352a', 4, 7).r('#c9352a', 10, 7);
-  return p.outline();
+  const p = new Pen(22, 17);
+  p.r(INK.gold, 3, 9, 16, 5).r(INK.gold2, 3, 13, 16, 1).r(INK.gold, 3, 4, 2, 6).r(INK.gold, 17, 4, 2, 6).r(INK.gold, 9, 3, 4, 7).r(INK.gold, 6, 7, 2, 3).r(INK.gold, 14, 7, 2, 3);
+  p.r('#ffe08a', 3, 9, 16, 1).r('#ffe08a', 9, 3, 1, 6).r('#ffe08a', 3, 4, 1, 5).r(INK.gold, 2, 3, 3, 2).r(INK.gold, 17, 3, 3, 2).r(INK.gold, 10, 1, 2, 2).r('#b83a2c', 10, 11, 2, 2).r('#3f7fb0', 6, 11).r('#3f7fb0', 15, 11);
+  return p.outline('#3a2508');
 }
 function pier(): Pen {
-  const p = new Pen(20, 14);
-  p.r(INK.wood, 1, 5, 18, 3).r(INK.clay1, 1, 5, 18, 1).r(INK.bark, 3, 8, 2, 4).r(INK.bark, 9, 8, 2, 4).r(INK.bark, 15, 8, 2, 4).r(INK.clay2, 4, 2, 3, 3).r(INK.clay1, 13, 3, 3, 2);
-  return p.outline();
+  const p = new Pen(24, 20);
+  p.r(INK.wood2, 2, 9, 20, 5).r('#94704a', 2, 8, 20, 4);
+  for (let x = 3; x < 22; x += 3) p.r(INK.wood, x, 8, 1, 4);
+  p.r(INK.wood2, 4, 13, 2, 4).r(INK.wood2, 11, 13, 2, 4).r(INK.wood2, 18, 13, 2, 4).r(INK.wood, 14, 4, 4, 4).r('#94704a', 14, 4, 4, 1).r(INK.sail2, 6, 5, 3, 3);
+  return p.outline().shade(1, 1);
 }
 function bridge(): Pen {
-  const p = new Pen(24, 14);
-  p.r(INK.stone2, 1, 5, 22, 4).r(INK.stone3, 1, 4, 22, 1).r(INK.stone2, 4, 3, 16, 2).r(INK.stone3, 4, 2, 16, 1);
-  for (const x of [2, 9, 16]) p.r(INK.stone1, x, 9, 3, 4);
-  return p.outline();
-}
-
-const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
-function dim(c: number, k: number): string {
-  return `rgb(${((c >> 16) * k) | 0},${(((c >> 8) & 255) * k) | 0},${((c & 255) * k) | 0})`;
-}
-
-/** Askar: kiyimi davlat rangida. kind: 0 nayzachi, 1 kamonchi, 2 otliq */
-function soldier(color: number, kind: number, step: number): Pen {
-  const p = new Pen(20, 20);
-  const a = css(color), b = dim(color, 0.68);
-  if (kind === 2) {
-    const l = step ? 1 : 0;
-    p.r('#6b4a30', 4, 10, 10, 4).r('#8a6340', 4, 10, 9, 2).r('#6b4a30', 13, 7, 3, 5).r('#8a6340', 14, 7, 3, 2).r(INK.line, 12, 7, 1, 3);
-    p.r('#4d3421', 5 - l, 14, 1, 4).r('#4d3421', 7 + l, 14, 1, 4).r('#4d3421', 11 - l, 14, 1, 4).r('#4d3421', 13 + l, 14, 1, 4).r('#4d3421', 3, 10, 1, 4);
-    p.r(a, 8, 5, 4, 6).r(b, 8, 9, 4, 2).r(INK.skin, 9, 3, 3, 2).r(INK.steel, 8, 1, 4, 2).r(INK.gold, 10, 0);
-    p.r(INK.wood, 14, 1, 1, 9).r(INK.steel, 14, 0, 1, 2).r(b, 15, 2, 3, 2);
-  } else {
-    p.r(INK.door, 7 - step, 14, 2, 4).r(INK.door, 10 + step, 14, 2, 4);
-    p.r(a, 6, 8, 7, 6).r(b, 6, 12, 7, 2).r(b, 11, 8, 2, 5).r(INK.gold, 6, 11, 7, 1);
-    p.r(INK.skin, 8, 5, 4, 3).r(INK.steel, 7, 3, 5, 2).r(INK.steel2, 11, 3, 1, 2).r(INK.steel, 9, 1, 1, 2);
-    if (kind === 0) p.r(INK.wood, 15, 3, 1, 14).r(INK.steel, 15, 1, 1, 3).r(INK.steel2, 14, 3).r(INK.wood, 2, 9, 4, 5).r(a, 3, 10, 2, 3);
-    else p.r(INK.wood, 15, 6, 1, 7).r(INK.wood, 14, 5).r(INK.wood, 14, 13).r(INK.felt, 13, 6, 1, 7).r(INK.skin, 13, 9, 2, 1).r(INK.wood, 4, 7, 2, 5).r(INK.felt, 4, 6, 2, 1);
-  }
-  return p.outline();
-}
-function boat(color: number): Pen {
-  const p = new Pen(28, 26);
-  p.r(INK.wood, 3, 17, 22, 3).r(INK.bark, 5, 20, 18, 2).r(INK.clay1, 3, 16, 22, 1).r(INK.wood, 2, 14, 2, 3).r(INK.wood, 24, 13, 2, 4);
-  p.r(INK.bark, 13, 2, 1, 14).r(INK.felt, 6, 4, 15, 9).r(INK.felt2, 6, 11, 15, 2).r(css(color), 11, 4, 5, 9).r(css(color), 13, 1, 4, 2);
-  return p.outline();
+  const p = new Pen(28, 14);
+  p.r(INK.stone1, 1, 3, 26, 8).r(INK.stone3, 1, 3, 26, 1).r(INK.stone2, 1, 4, 26, 5).r(INK.stone3, 1, 9, 26, 1).r(INK.stone0, 1, 10, 26, 1);
+  for (let x = 3; x < 27; x += 4) p.r(INK.stone1, x, 5, 1, 4);
+  return p.outline().shade(1, 1);
 }
 function flag(): Pen {
-  const p = new Pen(12, 16);
-  p.r('#ffffff', 2, 1, 8, 5).r('#cfcfcf', 2, 5, 8, 1).r('#ffffff', 9, 2, 1, 2);
+  const p = new Pen(16, 18);
+  for (let x = 0; x < 11; x++) p.r('#ffffff', 3 + x, 1 + Math.round(Math.sin(x * 0.55)) + 1, 1, 6).r('#d2d2d2', 3 + x, 7 + Math.round(Math.sin(x * 0.55)) + 1, 1, 1);
   return p;
 }
-function pole(): Pen { const p = new Pen(12, 16); p.r(INK.bark, 1, 0, 1, 15).r(INK.gold, 1, 0); return p; }
-function dot(capital: boolean): Pen {
-  const p = new Pen(11, 11);
-  if (capital) p.r('#fff4cf', 5, 1, 1, 9).r('#fff4cf', 1, 5, 9, 1).r('#fff4cf', 3, 3, 5, 5).r(INK.gold, 4, 4, 3, 3);
-  else p.e('#fff4cf', 5, 5, 2, 2).r(INK.clay1, 5, 5);
-  return p.outline();
+function pole(): Pen { return new Pen(16, 18).r('#15100c', 2, 0, 1, 18); }
+
+/** Uzoqdan shahar belgisi: doira yoki poytaxt uchun yulduz. Ikki qavat: qora-oq gardish va bo'yaladigan ichi */
+function mark(star: boolean, fill: boolean, small: boolean): Pen {
+  const S = 44, p = new Pen(S, S), g = p.g;
+  const shape = (r: number) => {
+    g.beginPath();
+    if (star) for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.46 : r; g.lineTo(S / 2 + Math.cos(a) * q, S / 2 + Math.sin(a) * q); }
+    else g.arc(S / 2, S / 2, r, 0, 7);
+    g.closePath();
+  };
+  const R = star ? 19 : small ? 12 : 16;
+  if (!fill) {
+    g.fillStyle = 'rgba(14,11,9,.95)'; shape(R + 2.5); g.fill();
+    g.fillStyle = '#fffbee'; shape(R - (star ? 3 : 1.5)); g.fill();
+  } else { g.fillStyle = '#ffffff'; shape(star ? R - 7 : R - 5); g.fill(); }
+  return p;
+}
+/** Belgi atrofidagi mitti uylar */
+function hamlet(seed: number): Pen {
+  const p = new Pen(40, 40), rnd = dice(seed);
+  for (let i = 0; i < 46; i++) {
+    const a = rnd() * 6.3, d = 9 + rnd() * 9;
+    p.r(i % 3 ? 'rgba(112,52,38,.85)' : 'rgba(200,180,140,.8)', 20 + Math.cos(a) * d, 20 + Math.sin(a) * d * 0.85, 1 + (i % 2), 1);
+  }
+  return p;
 }
 function smoke(): Pen { const p = new Pen(12, 12); p.e('#fff3d6', 6, 6, 4, 4).e('#f2c14e', 6, 6, 2.6, 2.6).e('#d9622b', 6, 6, 1.4, 1.4); return p; }
-function swords(): Pen {
-  const p = new Pen(15, 15);
-  for (let i = 0; i < 9; i++) p.r(INK.steel, 3 + i, 2 + i, 2, 1).r(INK.steel, 11 - i, 2 + i, 2, 1);
-  p.r(INK.gold, 9, 11, 3, 1).r(INK.gold, 4, 11, 3, 1).r(INK.wood, 11, 12, 2, 2).r(INK.wood, 3, 12, 2, 2);
+export function swordsArt(p = new Pen(15, 15)): Pen {
+  for (let i = 0; i < 9; i++) p.r('#f4f1e6', 2 + i, 1 + i, 2, 1).r('#cfcabb', 11 - i, 1 + i, 2, 1);
+  p.r('#b0a48a', 8, 11, 4, 1).r('#b0a48a', 3, 11, 4, 1).r('#8a5b3a', 11, 12, 2, 2).r('#8a5b3a', 2, 12, 2, 2);
   return p.outline();
 }
 
 export class Art {
-  trees = [leafy(0).tex(), leafy(1).tex(), pine().tex(), palm().tex(), bush().tex()];
-  rocks = [rock(false).tex(), rock(true).tex()];
-  cities = [1, 2, 3, 4].map((l) => city(l, false).tex());
-  walled = [1, 2, 3, 4].map((l) => city(l, true).tex());
-  ruin = ruin().tex();
+  small = [1, 2, 3, 4].map((s) => tree(s, s > 2 ? 2 : 1, s > 2 ? 2.5 : 0, GREEN).tex());
+  teal = [11, 12].map((s) => tree(s, 1, 0, TEAL).tex());
+  grove = [21, 22, 23, 24].map((s) => tree(s, 11 + (s % 3) * 5, 11 + (s % 3) * 2.5, s === 24 ? TEAL : GREEN).tex());
+  lone = [31, 32, 33].map((s) => tree(s, 1 + (s % 2), s % 2 ? 4 : 0, OLIVE, s % 2 ? 7 : 3).tex());
+  rocks = [rock(1, false).tex(), rock(2, false).tex(), rock(3, true).tex()];
   banner = banner().tex();
   alarm = alarm().tex();
   crown = crown().tex();
@@ -234,26 +318,20 @@ export class Art {
   bridge = bridge().tex();
   flag = flag().tex();
   pole = pole().tex();
-  dots = [dot(false).tex(), dot(true).tex()];
+  marks = [false, true].map((star) => [false, true].map((fill) => mark(star, fill, false).tex(true)));
+  dots = [false, true].map((fill) => mark(false, fill, true).tex(true));
+  hamlets = [1, 2, 3].map((s) => hamlet(s).tex());
   spark = smoke().tex();
-  swords = swords().tex();
+  swords = swordsArt().tex();
   private men = new Map<string, Texture[]>();
-  soldier(color: number, kind: number): Texture[] {
-    const key = `${color}/${kind}`;
+  private keep(key: string, make: () => Texture[]): Texture[] {
     let t = this.men.get(key);
-    if (!t) { t = [soldier(color, kind, 0).tex(), soldier(color, kind, 1).tex()]; this.men.set(key, t); }
+    if (!t) this.men.set(key, (t = make()));
     return t;
   }
-  camel(color: number): Texture[] {
-    const key = `c${color}`;
-    let t = this.men.get(key);
-    if (!t) { t = [camel(color, 0).tex(), camel(color, 1).tex()]; this.men.set(key, t); }
-    return t;
-  }
-  boat(color: number): Texture {
-    const key = `b${color}`;
-    let t = this.men.get(key);
-    if (!t) { t = [boat(color).tex()]; this.men.set(key, t); }
-    return t[0];
-  }
+  soldier(color: number, kind: number): Texture[] { return this.keep(`${color}/${kind}`, () => [soldier(color, kind, 0).tex(), soldier(color, kind, 1).tex()]); }
+  mini(color: number, kind: number): Texture { return this.keep(`m${color}/${kind}`, () => [mini(color, kind).tex()])[0]; }
+  cart(color: number): Texture[] { return this.keep(`c${color}`, () => [cart(color, 0).tex(), cart(color, 1).tex()]); }
+  boat(color: number): Texture { return this.keep(`b${color}`, () => [boat(color).tex()])[0]; }
+  town(seed: number, level: number, walls: boolean, keep: boolean, ruined: boolean, ok: (dx: number, dy: number) => boolean): Texture { return town(seed, level, walls, keep, ruined, ok).tex(); }
 }

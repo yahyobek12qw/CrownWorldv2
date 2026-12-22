@@ -1,10 +1,10 @@
-import type { SizeId, WorldType } from '../config';
+import type { Counts, SizeId, WorldType } from '../config';
 import type { Label } from '../sim/labels';
 import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { CityView } from '../sim/trade';
 
 export type ToWorker =
-  | { m: 'generate'; seed: string; size: SizeId; type: WorldType | 'random' }
+  | { m: 'generate'; seed: string; size: SizeId; type: WorldType | 'random'; counts: Partial<Counts> }
   | { m: 'new'; opt: SimOptions }
   | { m: 'load'; state: SimState }
   | { m: 'cmd'; c: Command }
@@ -15,7 +15,7 @@ export type ToWorker =
 
 export interface WorldMsg {
   m: 'world'; w: number; h: number; seed: string; size: SizeId; type: WorldType; land: number;
-  terrain: Uint8Array; height: Uint8Array; starts: number[];
+  terrain: Uint8Array; height: Uint8Array; relief: Uint8Array; starts: number[];
 }
 export interface NationInfo { id: number; name: string; color: number; minor: boolean }
 export interface NationLive {
@@ -28,6 +28,7 @@ export interface AttackView {
 }
 export interface BoatView { id: number; from: number; troops: number; x: number; y: number; tx: number; ty: number; back: boolean; left: number; route: number[] | null }
 export interface TraderView { id: number; owner: number; x: number; y: number; dx: number; sea: boolean }
+/** path: silliqlangan yo'l, x va y ketma-ket */
 export interface RoadView { path: number[]; sea: boolean; mine: boolean }
 export interface NationLook {
   id: number; border: boolean; fleet: NoteCode | null; vassals: number; grudge: boolean;
@@ -43,7 +44,7 @@ export interface Frame {
 }
 export type FromWorker =
   | WorldMsg
-  | { m: 'begin'; nations: NationInfo[]; player: number; owner: Uint8Array; opt: SimOptions }
+  | { m: 'begin'; demo: boolean; nations: NationInfo[]; player: number; owner: Uint8Array; opt: SimOptions }
   | Frame
   | { m: 'saved'; slot: string; state: SimState }
   | { m: 'error'; text: string };

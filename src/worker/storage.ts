@@ -1,3 +1,4 @@
+import { SIZES } from '../config';
 import type { SimState } from '../sim/sim';
 
 export interface SaveRow { slot: string; at: number; name: string; time: number; share: number; state: SimState }
@@ -32,4 +33,6 @@ export function putSave(slot: string, state: SimState): Promise<unknown> {
   for (const n of state.nations) land += n.cells;
   return run('readwrite', (s) => s.put({ slot, at: Date.now(), name: me.name, time: state.tick / 10, share: me.cells / Math.max(1, land), state } satisfies SaveRow));
 }
-export const listSaves = (): Promise<SaveRow[]> => run('readonly', (s) => s.getAll() as IDBRequest<SaveRow[]>);
+/** Xarita o'lchami o'zgargan eski versiya saqlovlari ochilmaydi, shuning uchun ro'yxatga chiqmaydi */
+const fits = (r: SaveRow) => r.state.owner.length === SIZES[r.state.opt.size].w * SIZES[r.state.opt.size].h;
+export const listSaves = async (): Promise<SaveRow[]> => (await run('readonly', (s) => s.getAll() as IDBRequest<SaveRow[]>)).filter(fits);

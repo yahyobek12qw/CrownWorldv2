@@ -1,4 +1,4 @@
-import type { SizeId, WorldType } from '../config';
+import type { Counts, SizeId, WorldType } from '../config';
 import type { City, Command, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { Label } from '../sim/labels';
 import type { Frame, FromWorker, NationInfo, NationLive, RoadView, ToWorker, WorldMsg } from './protocol';
@@ -16,6 +16,8 @@ export class Client {
   frame: Frame | null = null;
   player = 0;
   opt: SimOptions | null = null;
+  /** Menyu orqasidagi namuna o'yin ketyapti */
+  demo = false;
   error = '';
   busy = false;
   version = 0;
@@ -35,13 +37,13 @@ export class Client {
 
   private post(m: ToWorker): void { this.worker.postMessage(m); }
 
-  generate(seed: string, size: SizeId, type: WorldType | 'random'): void {
+  generate(seed: string, size: SizeId, type: WorldType | 'random', counts: Partial<Counts> = {}): void {
     this.reset();
     this.busy = true;
-    this.post({ m: 'generate', seed, size, type });
+    this.post({ m: 'generate', seed, size, type, counts });
     this.emit();
   }
-  start(opt: SimOptions): void { this.busy = true; this.post({ m: 'new', opt }); this.emit(); }
+  start(opt: SimOptions): void { this.reset(); this.busy = true; this.post({ m: 'new', opt }); this.emit(); }
   load(state: SimState): void { this.reset(); this.busy = true; this.post({ m: 'load', state }); this.emit(); }
   /** Ochiq oyna uchun batafsil ma'lumot so'raydi (0 / -1 = yopildi) */
   look(nation: number, cell: number, city: number): void { this.post({ m: 'look', nation, cell, city }); }
@@ -69,6 +71,7 @@ export class Client {
         this.onWorld();
         break;
       case 'begin':
+        this.demo = m.demo;
         this.nations = m.nations;
         this.player = m.player;
         this.owner = m.owner;
@@ -85,9 +88,10 @@ export class Client {
         if (m.roads) this.roads = m.roads;
         this.frame = m;
         this.onFrame(m);
-        for (const e of m.events) for (const f of this.eventSubs) f(e);
+        if (!this.demo) for (const e of m.events) for (const f of this.eventSubs) f(e);
         // Panellar soniyasiga 6 martadan ko'p chizilmaydi
         const now = performance.now();
+        if (this.demo) return;
         if (now - this.lastUi < 160 && !m.events.length && m.speed) return;
         this.lastUi = now;
         break;
