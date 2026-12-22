@@ -190,6 +190,7 @@ function frame(s: Sim): void {
     roads: roads === roadSig ? null : st.roads.map((r, i) => ({ sea: r.sea, path: sparse(curve(r.path, s.w), r.sea ? 5 : 3), mine: r.sea && st.traders.some((t) => t.road === i && t.owner === me) })),
     look: look.nation ? lookAt(s, look.nation) : null,
     city: look.city >= 0 ? (() => { const c = st.cities.find((q) => q.cell === look.city && q.owner === me); return c ? cityView(s, c) : null; })() : null,
+    sites: st.sites.map((q) => ({ ...q, owner: st.owner[q.cell] })), cheap: s.perk(me).price,
     cityPrice: s.cityPrice(st.nations[me]), started: st.nations[me].alive || st.over, over: st.over,
     story: story?.changed ? story.view() : null,
   };

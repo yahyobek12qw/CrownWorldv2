@@ -1,6 +1,7 @@
-import { BUILD, DIFFICULTY, T, type Building } from '../config';
+import { DIFFICULTY, T, type Building } from '../config';
 import type { Nation, Sim } from './sim';
-import { blocked, build } from './trade';
+import type { Site } from './sites';
+import { blocked, build, buildPrice } from './trade';
 
 /** Raqib qoidani buzmaydi: faqat o'yinchi ham bera oladigan buyruqlarni beradi. */
 export function think(sim: Sim, n: Nation): void {
@@ -13,7 +14,9 @@ export function think(sim: Sim, n: Nation): void {
   if (sim.border[row] > 0 && (!n.minor || n.cells < n.want)) {
     const busy = s.attacks.some((a) => a.from === n.id && a.to === 0);
     if (n.ready > 60 && (!busy || rng.next() < 0.5)) {
-      const c = edgeCell(sim, n, 0);
+      // Yaqinda egasiz noyob joy bo'lsa, kengayish o'sha tomonga ketadi
+      const goal = n.minor || rng.next() < 0.3 ? null : prize(sim, n, 0);
+      const c = goal && sim.touches(n, goal.cell, 0) ? goal.cell : edgeCell(sim, n, 0);
       if (c >= 0) sim.order(n, c, Math.floor(n.ready * (n.minor ? 0.35 : 0.6)));
     }
   }
@@ -78,10 +81,11 @@ export function think(sim: Sim, n: Nation): void {
       const ratio = (n.ready * 0.75) / def;
       const nerve = (m.minor ? 2.5 - n.bold * 0.7 - Math.min(0.5, sim.time / 1500) : (diff.nerve - n.bold * 0.5) * calm) * (atWar ? 0.6 : 1);
       if (ratio < nerve) continue;
-      const v = Math.min(4, ratio) * Math.min(3, 0.6 + edge / 60) * (m.human ? diff.onPlayer : 1) * (atWar ? 1.6 : 1) * rng.range(0.6, 1.4);
+      // Noyob joyi bor qo'shni qimmatroq nishon
+      const v = (prize(sim, n, m.id) ? 1.5 : 1) * Math.min(4, ratio) * Math.min(3, 0.6 + edge / 60) * (m.human ? diff.onPlayer : 1) * (atWar ? 1.6 : 1) * rng.range(0.6, 1.4);
       if (v > score) { score = v; best = m.id; }
     }
-    if (best && !sim.warOf(n.id, best) && playerOf(sim, s.nations[best])) plot(sim, n, best, edgeCell(sim, n, best), false);
+    if (best && !sim.warOf(n.id, best) && playerOf(sim, s.nations[best])) plot(sim, n, best, edgeCell(sim, n, best), false, prize(sim, n, best));
     else if (best) hit(sim, n, best, s.nations[best].minor ? 0.4 : 0.7);
     else if (rng.next() < 0.12 && !s.boats.some((b) => b.from === n.id)) overseas(sim, n, early);
   }
@@ -117,11 +121,12 @@ function mayThreaten(sim: Sim, m: Nation): boolean {
 }
 
 /** O'yinchiga hujum birdan boshlanmaydi: qo'shin chegarada to'planadi, o'yinchi buni ko'radi va tayyorlanadi */
-function plot(sim: Sim, n: Nation, to: number, cell: number, sea: boolean): void {
+function plot(sim: Sim, n: Nation, to: number, cell: number, sea: boolean, goal: Site | null = null): void {
   if (cell < 0) return;
+  if (goal) cell = edgeCell(sim, n, to, goal.cell);
   const sec = DIFFICULTY[sim.s.opt.difficulty].warn;
-  sim.s.plots.push({ from: n.id, to, cell, at: sim.time + sec, sea });
-  sim.events.push({ k: 'plot', by: n.id, to, cell, sec, sea });
+  sim.s.plots.push({ from: n.id, to, cell, at: sim.time + sec, sea, site: goal?.kind });
+  sim.events.push({ k: 'plot', by: n.id, to, cell, sec, sea, site: goal?.kind });
 }
 
 /** Tayyorgarlikdagi davlat: vaqti kelsa, kuchini qayta chamalaydi. true = hozir boshqa nishon qidirmaydi */
@@ -145,26 +150,40 @@ function hit(sim: Sim, n: Nation, to: number, share: number): void {
   if (sim.pactOf(n.id, to)) return;
   const def = sim.s.nations[to].ready;
   const troops = Math.min(n.ready * share, def * 3 + sim.s.nations[to].cells * 1.6 + 200);
-  const c = edgeCell(sim, n, to);
+  const goal = prize(sim, n, to), c = goal && sim.touches(n, goal.cell, to) ? goal.cell : edgeCell(sim, n, to);
   if (c >= 0) sim.order(n, c, Math.floor(troops));
 }
 
-/** Umumiy chegaradan tasodifiy katak (0 = bo'sh yer) */
-function edgeCell(sim: Sim, n: Nation, to: number): number {
+/** `to` yeridagi (0 = egasiz) eng yaqin noyob joy: chegaramizdan ko'pi bilan 70 katak narida */
+function prize(sim: Sim, n: Nation, to: number): Site | null {
+  let best: Site | null = null, least = 70;
+  for (const q of sim.s.sites) {
+    if (sim.s.owner[q.cell] !== to) continue;
+    const x = q.cell % sim.w, y = (q.cell / sim.w) | 0;
+    const d = Math.hypot(Math.max(n.x0 - x, 0, x - n.x1), Math.max(n.y0 - y, 0, y - n.y1));
+    if (d < least) { least = d; best = q; }
+  }
+  return best;
+}
+
+/** Umumiy chegaradan tasodifiy katak (0 = bo'sh yer). near berilsa, shu katakka eng yaqini */
+function edgeCell(sim: Sim, n: Nation, to: number, near = -1): number {
   const { w, h, terrain } = sim, o = sim.s.owner;
   const bw = n.x1 - n.x0 + 1, bh = n.y1 - n.y0 + 1;
   if (bw < 1 || bh < 1) return -1;
   const total = bw * bh;
-  let i = sim.rng.int(total);
+  let i = sim.rng.int(total), best = -1, least = Infinity;
   for (let k = 0; k < total; k++, i = i + 1 === total ? 0 : i + 1) {
     const x = n.x0 + (i % bw), y = n.y0 + ((i / bw) | 0), c = y * w + x;
     if (o[c] !== n.id) continue;
-    if (x > 0 && o[c - 1] === to && terrain[c - 1]) return c - 1;
-    if (x < w - 1 && o[c + 1] === to && terrain[c + 1]) return c + 1;
-    if (y > 0 && o[c - w] === to && terrain[c - w]) return c - w;
-    if (y < h - 1 && o[c + w] === to && terrain[c + w]) return c + w;
+    const e = x > 0 && o[c - 1] === to && terrain[c - 1] ? c - 1 : x < w - 1 && o[c + 1] === to && terrain[c + 1] ? c + 1
+      : y > 0 && o[c - w] === to && terrain[c - w] ? c - w : y < h - 1 && o[c + w] === to && terrain[c + w] ? c + w : -1;
+    if (e < 0) continue;
+    if (near < 0) return e;
+    const d = sim.gap(e, near);
+    if (d < least) { least = d; best = e; }
   }
-  return -1;
+  return best;
 }
 
 function buildCity(sim: Sim, n: Nation): void {
@@ -173,7 +192,7 @@ function buildCity(sim: Sim, n: Nation): void {
   for (let k = 0; k < 30; k++) {
     const x = n.x0 + sim.rng.int(bw), y = n.y0 + sim.rng.int(bh), c = y * sim.w + x;
     const t = sim.terrain[c];
-    if (sim.s.owner[c] !== n.id || t === T.RIVER || t === T.MOUNTAIN || t === T.SNOW || sim.cityNear(c)) continue;
+    if (sim.s.owner[c] !== n.id || t === T.RIVER || t === T.MOUNTAIN || t === T.SNOW || sim.cityNear(c) || sim.siteNear(c)) continue;
     // Chegaradan ichkarida bo'lgani yaxshi
     let v = 1 + sim.rng.next();
     for (const d of [-8, 8, -8 * sim.w, 8 * sim.w]) if (sim.s.owner[c + d] === n.id) v++;
@@ -188,7 +207,7 @@ function improve(sim: Sim, n: Nation): void {
   if (!mine.length) return;
   const c = mine[sim.rng.int(mine.length)];
   const order: Building[] = sim.time - c.hit < 120 ? ['walls', 'market', 'port', 'bridge'] : ['market', 'port', 'bridge', 'walls'];
-  for (const b of order) if (!blocked(c, b)) { if (n.gold > BUILD[b].price * 1.1) build(sim, c, b); return; }
+  for (const b of order) if (!blocked(c, b)) { if (n.gold > buildPrice(sim, n.id, b) * 1.1) build(sim, c, b); return; }
 }
 
 /** Dengiz ortidagi yaqin yer: bo'sh joy yoki zaif qo'shni. Dunyoning narigi chetiga hech kim bormaydi. */

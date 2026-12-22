@@ -5,7 +5,10 @@ import { short, uiScale } from './scale';
 import type { SimEvent } from '../sim/sim';
 import { Client } from '../worker/client';
 import type { City } from '../sim/sim';
-import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, PostCard, tierOf, Toasts, useEscape, Wars } from './Hud';
+import { SITE_TEXT } from './uz';
+import type { Site } from '../sim/sites';
+import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, Places, PostCard, tierOf, Toasts, useEscape, Wars } from './Hud';
+import { Scene } from './art';
 import { Panel, Pennant } from './bits';
 import { Epilogue, Letter, Prologue, StoryBar, StoryBook } from './Story';
 import { Menu, VERSION } from './Menu';
@@ -18,6 +21,13 @@ if (import.meta.env.DEV || location.search.includes('sinov')) (window as unknown
 function cityAt(cell: number, z: number): City | undefined {
   const w = client.world!.w, r = Math.max(2.5, (13 * uiScale()) / z);
   return client.cities.find((c) => Math.hypot((c.cell % w) - (cell % w), Math.floor(c.cell / w) - Math.floor(cell / w)) < r);
+}
+
+/** Bosilgan joydagi noyob joy. Yaqinroqda shahar bo'lsa, shahar hisoblanadi */
+function siteAt(cell: number, z: number): Site | undefined {
+  const w = client.world!.w, r = Math.max(2.8, (14 * uiScale()) / z), d = (c: number) => Math.hypot((c % w) - (cell % w), Math.floor(c / w) - Math.floor(cell / w));
+  const q = client.frame?.sites.find((k) => d(k.cell) < r), town = q && cityAt(cell, z);
+  return q && town && d(town.cell) < d(q.cell) ? undefined : q;
 }
 
 interface Card { city?: City; post?: number; id: number; cell: number; x: number; y: number }
@@ -92,11 +102,14 @@ export function App() {
       if (!s.started) { client.cmd({ t: 'start', cell: t.cell }); v.ring(t.cell, 0xffffff); return; }
       if (s.building) { client.cmd({ t: 'city', cell: t.cell }); setBuilding(false); return; }
       if (s.posting) { client.cmd({ t: 'post', cell: t.cell, share: s.share }); setPosting(false); return; }
+      // Belgi katakdan katta: uni bosish aynan noyob joyning o'zini bosish degani
+      const site = siteAt(t.cell, v.cam.z);
+      if (site) t.cell = site.cell;
       const o = client.owner[t.cell], n = client.nations[o];
       if (o === client.player || (o && t.right)) {
         const w = client.world!.w, p = o === client.player && client.frame?.posts.find((q) => Math.hypot((q.cell % w) - (t.cell % w), Math.floor(q.cell / w) - Math.floor(t.cell / w)) < Math.max(3, (13 * uiScale()) / v.cam.z));
         if (p) { setCard({ post: p.id, id: o, cell: p.cell, x: t.x, y: t.y }); return; }
-        const near = cityAt(t.cell, v.cam.z);
+        const near = site ? undefined : cityAt(t.cell, v.cam.z);
         if (near?.owner === client.player) { setCard({ city: near, id: o, cell: near.cell, x: t.x, y: t.y }); return; }
       }
       if (o === client.player) { setCard({ post: 0, id: o, cell: t.cell, x: t.x, y: t.y }); return; }
@@ -115,6 +128,12 @@ export function App() {
       v.hover = o !== client.player && !s.posting ? o : 0;
       setHover(s.started ? o : 0);
       if (cell < 0 || !w || s.phase !== 'play') { setTip(null); return; }
+      const site = siteAt(cell, v.cam.z);
+      if (site && !s.building && !s.posting) {
+        const by = client.owner[site.cell];
+        setTip({ x, y, text: `${SITE_TEXT[site.kind][0]}: ${SITE_TEXT[site.kind][1]}. ${!s.started ? 'Shuning yaqinidan boshlang' : !by ? 'Hozir egasiz' : by === client.player ? 'Sizniki' : `Egasi ${client.nations[by].name}`}` });
+        return;
+      }
       const t = w.terrain[cell], q = o ? cityAt(cell, v.cam.z) : undefined;
       // Davlat ma'lumoti tepadagi kartochkada, bu yerda faqat joyning o'zi
       if (q) { setTip({ x, y, text: q.ruin ? `${q.name} xarobasi` : `${q.name}: ${short(q.pop)} aholi` }); return; }
@@ -129,7 +148,8 @@ export function App() {
     switch (e.k) {
       case 'note': say(NOTE[e.code], true); break;
       case 'sail': say(`Askarlar yo'lga chiqdi. ${clock(e.sec)} dan keyin qirg'oqqa tushadi.`); break;
-      case 'plot': say(`${nm(e.by)} ${e.to === me ? 'sizga' : `${nm(e.to)} davlatiga`} hujumga tayyorlanmoqda. ${e.sec} soniya bor!`, true); break;
+      case 'plot': say(`${nm(e.by)} ${e.to === me ? 'sizga' : `${nm(e.to)} davlatiga`} hujumga tayyorlanmoqda${e.site ? `, maqsadi: ${SITE_TEXT[e.site][0]}` : ''}. ${e.sec} soniya bor!`, true); break;
+      case 'site': if (e.by === me) { say(`${SITE_TEXT[e.kind][0]} sizniki! ${SITE_TEXT[e.kind][2]}`); view.current?.ring(e.cell, 0xffd35c); } else say(`${SITE_TEXT[e.kind][0]} qo'ldan ketdi: endi ${nm(e.by) || 'egasiz'}.`, true); break;
       case 'plotOff': say(`${nm(e.by)} hujum qilish fikridan qaytdi.`); break;
       case 'danger': say(`Dushman ${client.cities.find((c) => c.cell === e.cell)?.name ?? 'shahar'} shahriga yaqinlashdi!`, true); break;
       case 'fleet': say(`${nm(e.by)} kemalari qirg'og'ingizga kelmoqda!`, true); break;
@@ -260,7 +280,7 @@ export function App() {
 
   // Panellar --ui marta kattalashtirilgan, joylashuv shunga bo'linadi
   const W = window.innerWidth / ui, H = window.innerHeight / ui;
-  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : 250))) };
+  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : card.id && card.post === undefined && !client.nations[card.id]?.minor ? 385 : 250))) };
   if (view.current) view.current.trail = trade && card?.city && f?.city?.cell === card.city.cell ? f.city.routes.map((q) => q.road) : [];
   if (view.current && (card || !hover)) view.current.hover = card && !card.city && card.post === undefined ? card.id : 0;
   return (
@@ -269,7 +289,7 @@ export function App() {
       <div className="ui">
       {phase === 'menu' && <Menu client={client} onPlay={play} />}
       {phase === 'play' && client.opt && <>
-        {started && <div className="left"><Board client={client} focus={focus} /><StoryBar client={client} onOpen={() => readBook(true)} /><Wars client={client} focus={focus} /></div>}
+        {started && <div className="left"><Board client={client} focus={focus} /><StoryBar client={client} onOpen={() => readBook(true)} /><Places client={client} go={(cell) => view.current?.focus(cell, Math.max(4.6, view.current.near))} /><Wars client={client} focus={focus} /></div>}
         <div className="right"><Clock client={client} onMenu={() => togglePause(!pause)} onPause={() => client.speed(client.frame?.speed ? 0 : 1)} onHome={() => view.current?.home()} />{pause && <Panel className="paused">
           {help ? <><h3>Qanday o'ynaladi</h3><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
             <h3>To'xtatildi</h3><small>Davom etmaguningizcha o'yin qotib turadi</small>
@@ -283,7 +303,7 @@ export function App() {
           </>}
         </Panel>}{started && <Offers client={client} />}{started && !pause && <Letter client={client} focus={focus} />}</div>
         {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} posting={posting} setPosting={setPosting} go={go} ruins={ruins.length} onRuins={nextRuin} />}
-        {!started && f && <Panel className="pick"><small>O'yin boshlanishi</small><i><Pennant color={client.nations[client.player]?.color ?? 0} w={9} h={13} /> {client.opt.name}</i><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Daryo bo'yi unumdorroq.</p></Panel>}
+        {!started && f && <Panel className="pick"><small>O'yin boshlanishi</small><i><Pennant color={client.nations[client.player]?.color ?? 0} w={9} h={13} /> {client.opt.name}</i><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Dumaloq belgilar noyob joylar: ularga yaqin boshlasangiz, foydasini tezroq olasiz.</p></Panel>}
         {building && <Panel className="pick up"><small>Yangi shahar</small><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish: Esc.</p></Panel>}
         {posting && <Panel className="pick up"><small>Qo'riqchi, {Math.round(share * 100)}% askar</small><b>Himoya qilinadigan joyni bosing</b><p>O'z yeringizdagi chegaraga yaqin joy yaxshi. Bekor qilish: Esc.</p></Panel>}
         {started && client.world && <MiniMap client={client} view={getView} />}
@@ -295,6 +315,7 @@ export function App() {
       {phase === 'play' && book && <StoryBook client={client} close={() => readBook(false)} />}
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? "G'alaba!" : 'Mag\'lubiyat'}>
+        <Scene name={end.win ? 'victory' : 'defeat'} />
         <p>{end.win ? "Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi." : end.by && client.live[client.player]?.alive ? `${client.nations[end.by].name} quruqlikning 60% ini egalladi.` : `Davlatingiz quladi${end.by ? `, yerlaringiz ${client.nations[end.by].name} qo'lida` : ''}.`}</p>
         <Epilogue client={client} />
         {mine && <p className="note">Aholi {short(mine.pop)}, vaqt {Math.floor((f?.time ?? 0) / 60)} daqiqa</p>}

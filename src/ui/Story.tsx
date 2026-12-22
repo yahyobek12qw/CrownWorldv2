@@ -3,7 +3,8 @@ import type { Card, Ruler, StoryView } from '../story/types';
 import { CHAPTERS, FALLS, fill, GEMS, INTRO, LINES, ROLES, TEMPER_NAME } from '../story/text';
 import type { OfferKind } from '../sim/sim';
 import type { Client } from '../worker/client';
-import { Icon, Panel, Shield } from './bits';
+import { Scene } from './art';
+import { Envoy, Icon, Panel } from './bits';
 
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 const full = (r: Ruler) => (r.role ? r.name : `${r.name} ${r.nick}`);
@@ -47,6 +48,7 @@ export function Letter({ client, focus }: { client: Client; focus: (id: number) 
   return (
     <Panel className={`letter ${card.picks ? 'ask' : ''}`} title={<Sender card={card} r={r} nation={n?.name} client={client} scribe={s.old.scribe} onShow={alive ? () => focus(card.who) : undefined} />} onClose={card.picks ? undefined : () => client.tell({ a: 'close', id: card.id })}>
       <div ref={box} onPointerEnter={() => { over.current = true; }} onPointerLeave={() => { over.current = false; }}>
+        {card.scene && <Scene name={card.scene} />}
         {card.title && <h3>{card.title}</h3>}
         <p>{card.text}</p>
         {card.foot && <small>{card.foot}</small>}
@@ -57,7 +59,7 @@ export function Letter({ client, focus }: { client: Client; focus: (id: number) 
 }
 function Sender({ card, r, nation, client, scribe, onShow }: { card: Card; r: Ruler | null; nation?: string; client: Client; scribe: string; onShow?: () => void }) {
   if (!r) return <><Icon n="book" size={22} /><span className="by"><b>Mirzo {scribe}</b><small>Solnomachi</small></span></>;
-  const who = <><Shield id={card.who} color={client.shade(card.who)} size={22} /><span className="by"><b>{full(r)}</b><small>{r.role ? `${cap(ROLES[r.role].label)}, ${nation}` : `${nation} hukmdori`}</small></span></>;
+  const who = <><Envoy client={client} id={card.who} /><span className="by"><b>{full(r)}</b><small>{r.role ? `${cap(ROLES[r.role].label)}, ${nation}` : `${nation} hukmdori`}</small></span></>;
   return onShow ? <button className="from" onClick={onShow} title="Xaritada ko'rsatish">{who}</button> : who;
 }
 
@@ -67,7 +69,7 @@ export function RulerLine({ client, id }: { client: Client; id: number }) {
   if (!s || !r) return null;
   const gem = s.shards.filter((q) => q.at === id), bond = s.traitor === id ? 'xoin' : s.bond[id] === 'friend' ? 'qadrdon' : s.bond[id] === 'foe' ? 'ashaddiy dushman' : '';
   return (
-    <div className="ruler">
+    <div className="throne">
       <span><b>{full(r)}</b><small>{[r.role && cap(ROLES[r.role].label), TEMPER_NAME[r.temper].toLowerCase(), bond].filter(Boolean).join(', ')}</small></span>
       {gem.map((q) => <i key={q.gem} className="gem has" style={{ '--gem': GEMS[q.gem][1] } as React.CSSProperties} title={`Tojning ${GEMS[q.gem][0]} toshli bo'lagi shu yerda`} />)}
     </div>
@@ -88,6 +90,7 @@ export function Prologue({ client }: { client: Client }) {
   const f = FALLS[s.old.fall], v = { old: s.old.father, seat: s.old.seat, me: client.opt?.name ?? '' };
   return (
     <div className="veil"><Panel className="modal prologue">
+      <Scene name="fall" />
       <h2>Parchalangan saltanat</h2>
       <p>{fill(`${INTRO.open} ${f.night}`, v)}</p>
       <p>{INTRO.break} {fill(INTRO.four, { four: f.four })}</p>
@@ -116,7 +119,7 @@ export function StoryBook({ client, close }: { client: Client; close: () => void
             const r = s.rulers[id]!, w = s.words[id], bad = s.traitor === id, pure = s.cleared.includes(id) || (!!s.known && !bad);
             return (
               <div key={id} className="work witness">
-                <Shield id={id} color={client.shade(id)} size={26} />
+                <Envoy client={client} id={id} />
                 <span><b>{r.name}</b><small>{cap(ROLES[r.role!].label)}, {client.nations[id].name}</small>{w && <small className="word">{s.rulers[w.who]!.name}ni {w.blame ? 'ayblaydi' : 'oqlaydi'}</small>}</span>
                 <span className="mark">{bad ? <em className="bad">Xoin</em> : pure ? <em className="good">Begunoh</em> : mayBlame ? (sure === id
                   ? <button className="danger" onClick={() => { client.tell({ a: 'accuse', who: id }); setSure(0); }}>Aniqmi?</button> : <button onClick={() => setSure(id)}>Ayblash</button>) : <em>Gumonda</em>}

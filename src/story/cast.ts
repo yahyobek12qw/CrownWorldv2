@@ -1,11 +1,9 @@
+import { pickFace } from '../sim/faces';
 import { townName } from '../sim/names';
 import type { Rng } from '../sim/rng';
 import type { Sim } from '../sim/sim';
 import { NAMES, NICKS, polite, ROLES, rude } from './text';
 import type { Age, RoleId, Ruler, Sex, StoryState, Temper } from './types';
-
-/** Portret tanlash. Rasmlar hali yo'q: bo'sh nom portretsiz ko'rsatiladi. */
-export function faceFor(_r: Ruler, _used: Set<string>): string { return ''; }
 
 /** Eski saltanat: o'yin boshlanmasdan oldin ham kerak */
 export function past(rng: Rng, falls: number, sim: Sim): StoryState['old'] {
@@ -55,8 +53,7 @@ export function cast(rng: Rng, sim: Sim, old: StoryState['old']): { rulers: (Rul
     let temper = temperOf(rng, n.bold);
     if (role && polite(role) && rude(temper)) temper = rng.pick<Temper>(['sly', 'calm']);
     const r: Ruler = { name: next(names[sex], sex, ' II'), nick: next(nicks[temper], temper), sex, age, temper, role, face: '' };
-    r.face = faceFor(r, faces);
-    if (r.face) faces.add(r.face);
+    r.face = pickFace(r, faces, () => rng.next());
     rulers[n.id] = r;
   }
   return { rulers, key, traitor: key.length ? rng.pick(key) : 0 };

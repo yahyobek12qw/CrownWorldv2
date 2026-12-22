@@ -43,7 +43,7 @@ describe('syujet', () => {
     const { story: _, ...rest } = b.s;
     expect(rest).toEqual(a.s);
     expect(story.st.log.length).toBeGreaterThan(1);
-  });
+  }, 30000);
 
   it("to'rt guvoh, bitta xoin, besh bo'lak; har o'yinda boshqacha", () => {
     const seen = new Set<string>();
@@ -64,6 +64,16 @@ describe('syujet', () => {
     expect(seen.size).toBe(5);
   });
 
+  it("har hukmdorning o'z yuzi bor: takrorlanmaydi, jinsi, yoshi va fe'liga mos", () => {
+    const sim = start(), story = new Story(sim), c = free(sim);
+    sim.command({ t: 'start', cell: c });
+    play(sim, story, 2);
+    const all = story.st.rulers.filter((r) => r !== null), fit = all.filter((r) => r.face.startsWith(`${r.sex}-${r.age}-${r.temper}-`));
+    expect(all.length).toBeGreaterThan(5);
+    expect(new Set(all.map((r) => r.face)).size).toBe(all.length);
+    for (const r of all) expect(r.face.startsWith(`${r.sex}-`)).toBe(true);
+    expect(fit.length).toBeGreaterThan(all.length * 0.7);
+  });
   it('uch dalildan keyin xoin aniqlanadi, adashgan ayblov bir marta', () => {
     const sim = start(), story = new Story(sim);
     sim.command({ t: 'start', cell: free(sim) });

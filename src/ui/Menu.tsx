@@ -3,6 +3,8 @@ import { COUNTS, SIZES, WORLD_TYPES, type SizeId, type WorldType } from '../conf
 import { hsl } from '../sim/sim';
 import type { Client } from '../worker/client';
 import { listSaves, type SaveRow } from '../worker/storage';
+import { CRESTS } from '../sim/faces';
+import { Emblem } from './art';
 import { Pennant } from './bits';
 import { Help } from './Hud';
 import { clock, DIFF, SIZE, WORLD } from './uz';
@@ -15,16 +17,16 @@ export const newSeed = (): string => {
 };
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
-export const VERSION = '0.9';
+export const VERSION = '1.2';
 
 export const paint = (hue: number, shade: number): number =>
   shade < 0.5 ? hsl(hue / 360, 0.42 + shade * 0.4, 0.9 - shade * 0.92) : hsl(hue / 360, 0.62 - (shade - 0.5) * 0.3, 0.44 - (shade - 0.5) * 0.6);
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 const KEY = 'crownworld2.menu2';
-interface Prefs { name: string; hue: number; shade: number; size: SizeId; type: WorldType | 'random'; diff: number; realms: number; minors: number }
+interface Prefs { name: string; crest: number; hue: number; shade: number; size: SizeId; type: WorldType | 'random'; diff: number; realms: number; minors: number }
 function prefs(): Prefs {
-  const base: Prefs = { name: 'Turoniya', hue: 134, shade: 0.72, size: 'M', type: 'random', diff: 1, realms: SIZES.M.realms, minors: SIZES.M.minors };
+  const base: Prefs = { name: 'Turoniya', crest: 0, hue: 134, shade: 0.72, size: 'M', type: 'random', diff: 1, realms: SIZES.M.realms, minors: SIZES.M.minors };
   try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return base; }
 }
 
@@ -54,7 +56,8 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
   const [seed, setSeed] = useState(newSeed);
   const [saves, setSaves] = useState<SaveRow[]>([]);
   const [tab, setTab] = useState<'new' | 'saves' | 'help'>('new');
-  const [tint, setTint] = useState(true);
+  const [tint, setTint] = useState<'color' | 'crest' | ''>('color');
+  const open = (k: 'color' | 'crest') => () => setTint(tint === k ? '' : k);
   const set = (q: Partial<Prefs>) => setP((o) => ({ ...o, ...q }));
   const color = paint(p.hue, p.shade);
 
@@ -77,11 +80,12 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
         <nav>{([['new', "Yangi o'yin"], ['saves', 'Saqlanganlar'], ['help', "Qo'llanma"]] as const).map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</nav>
         {tab === 'help' ? <Help /> : tab === 'saves' ? (saves.length ? saves.map((s) => <Saved key={s.slot} s={s} open={play(s)} />) : <p className="note">Hali saqlangan o'yin yo'q. O'yin o'zi har 45 soniyada saqlanadi.</p>) : <>
           <p className="lead">Har safar yangi xarita: hech qachon takrorlanmaydi</p>
-          <div className="realm"><Pennant color={color} w={29} h={48} rod />
+          <div className="realm"><Pennant color={color} w={29} h={48} rod crest={p.crest} />
             <label><small>Davlatingiz</small><input value={p.name} maxLength={16} onChange={(e) => set({ name: e.target.value })} aria-label="Davlat nomi" /></label>
-            <button className="link" onClick={() => setTint(!tint)}>Rang</button>
+            <span className="links"><button className="link" onClick={open('color')} aria-expanded={tint === 'color'}>Rang</button><button className="link" onClick={open('crest')} aria-expanded={tint === 'crest'}>Gerb</button></span>
           </div>
-          {tint && <div className="panel tint">
+          {tint === 'crest' && <div className="panel crests">{Array.from({ length: CRESTS }, (_, i) => <button key={i} className={i === p.crest ? 'on' : ''} onClick={() => set({ crest: i })} aria-label={`${i + 1}-gerb`} aria-pressed={i === p.crest}><svg width={26} height={26} viewBox="0 0 26 26"><Emblem n={i} x={0} y={0} size={26} /></svg></button>)}</div>}
+          {tint === 'color' && <div className="panel tint">
             <label>Tus<input type="range" min={0} max={359} value={p.hue} onChange={(e) => set({ hue: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 60, 120, 180, 240, 300, 359].map((h) => css(paint(h, Math.min(0.55, p.shade)))).join()})` }} /></label>
             <label>To'qlik<input type="range" min={0} max={1} step={0.01} value={p.shade} onChange={(e) => set({ shade: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((s) => css(paint(p.hue, s))).join()})` }} /></label>
           </div>}
@@ -97,7 +101,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
             <div className="step"><span>Xarita urug'i</span><input value={seed} maxLength={20} onChange={(e) => setSeed(e.target.value)} aria-label="Xarita urug'i" /><button onClick={() => setSeed(newSeed())} title="Yangi xarita" aria-label="Yangi xarita">↻</button></div>
           </div>
           <button className="gold big" disabled={!ready} onClick={() => {
-            client.start({ seed: w!.seed, size: p.size, type: w!.type, difficulty: p.diff, name: p.name.trim() || 'Turoniya', color, realms: p.realms, minors: p.minors });
+            client.start({ seed: w!.seed, size: p.size, type: w!.type, difficulty: p.diff, name: p.name.trim() || 'Turoniya', color, crest: p.crest, realms: p.realms, minors: p.minors });
             onPlay();
           }}>{ready ? "O'yinni boshlash" : 'Dunyo yaratilmoqda…'}</button>
         </>}

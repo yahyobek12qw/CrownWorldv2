@@ -3,6 +3,8 @@ import type { City, Command, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { Label } from '../sim/labels';
 import type { StoryCommand, StoryView } from '../story/types';
 import type { Frame, FromWorker, NationInfo, NationLive, RoadView, ToWorker, WorldMsg } from './protocol';
+import { hashSeed, Rng } from '../sim/rng';
+import { CRESTS } from '../sim/faces';
 import { putSave } from './storage';
 
 export type Relation = 'me' | 'foe' | 'threat' | 'ally' | 'vassal' | 'none';
@@ -95,7 +97,22 @@ export class Client {
     return r === 'me' ? (distinct(own) ? own : TONE.me) : TONE[r];
   }
 
+  private crests: number[] = [];
+  /** Davlat gerbi: urug'dan aralashtiriladi, bitta o'yinda takrorlanmaydi. Bekliklarda gerb yo'q: -1 */
+  crest(id: number): number {
+    if (!this.nations[id] || this.nations[id].minor) return -1;
+    if (!this.crests.length) {
+      const own = this.opt?.crest ?? 0;
+      this.crests = [-1, own, ...shuffled(CRESTS, `gerb ${this.opt?.seed ?? ''}`).filter((c) => c !== own)];
+    }
+    return this.crests[id] ?? id % CRESTS;
+  }
+
+  /** Davlat hukmdorining yuzi (public/art/face): syujet boshida beriladi. O'yinchi va bekliklarda bo'sh */
+  face(id: number): string { return this.story?.rulers[id]?.face ?? ''; }
+
   private reset(): void {
+    this.crests = [];
     this.post({ m: 'stop' });
     this.frame = null;
     this.story = null;
@@ -117,7 +134,8 @@ export class Client {
         break;
       case 'begin':
         this.demo = m.demo;
-        this.nations = m.nations;
+        this.crests = [];
+            this.nations = m.nations;
         this.player = m.player;
         this.owner = m.owner;
         this.opt = m.opt;
@@ -152,6 +170,13 @@ export class Client {
   snapshot = (): number => this.version;
   onEvent(f: (e: SimEvent) => void): () => void { this.eventSubs.add(f); return () => { this.eventSubs.delete(f); }; }
   emit(): void { this.version++; for (const f of this.subs) f(); }
+}
+
+/** 0..n-1 sonlari, urug'ga qarab aralashtirilgan: bir urug'da tartib doim bir xil */
+export function shuffled(n: number, seed: string): number[] {
+  const rng = new Rng(hashSeed(seed)), a = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) { const k = rng.int(i + 1); [a[i], a[k]] = [a[k], a[i]]; }
+  return a;
 }
 
 /** O'yinchi tanlagan rang och bo'lsa yoki dushman qizili va ittifoqchi ko'kiga o'xshasa, xaritada yashil bilan almashtiriladi */

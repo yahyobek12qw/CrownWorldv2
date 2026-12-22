@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { SITE_ICON } from '../render/siteicons';
+import type { Client } from '../worker/client';
+import { Emblem, Portrait } from './art';
 
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const mix = (c: number, to: number, k: number) => {
@@ -7,7 +10,7 @@ const mix = (c: number, to: number, k: number) => {
 };
 
 /** Osilgan bayroq: pastki cheti tishli, buklamali mato. rod: tepasida yog'och */
-export function Pennant({ color, w = 9, h = 12, rod = false }: { color: number; w?: number; h?: number; rod?: boolean }) {
+export function Pennant({ color, w = 9, h = 12, rod = false, crest = -1 }: { color: number; w?: number; h?: number; rod?: boolean; crest?: number }) {
   const lit = mix(color, 255, 0.12), low = mix(color, 0, 0.16), n = rod ? 2 : 3, W = 24, H = (24 * h) / w, t = H - 5;
   const teeth = Array.from({ length: n * 2 + 1 }, (_, i) => `${W - (i * W) / (n * 2)},${i % 2 ? t - 1 : H}`).join(' ');
   return (
@@ -17,12 +20,13 @@ export function Pennant({ color, w = 9, h = 12, rod = false }: { color: number; 
       <polygon points={`15,0 ${W},0 ${W},${t} 15,${t}`} fill={low} />
       {rod && Array.from({ length: Math.floor(H / 5) }, (_, i) => <rect key={i} x={0} y={i * 5} width={W} height={1} fill="rgba(0,0,0,.05)" />)}
       {rod && <rect x={-3} y={0} width={W + 6} height={3} fill="#7c705c" />}
+      {crest >= 0 && <Emblem n={crest} x={1.5} y={(H - 24) / 2} size={21} />}
     </svg>
   );
 }
 
-/** Qalqon: naqshi davlat raqamidan, shuning uchun har davlatniki boshqacha */
-export function Shield({ id, color, size = 22 }: { id: number; color: number; size?: number }) {
+/** Qalqon: o'rtasida davlat gerbi. Gerbi yo'q mayda bekliklarda oddiy naqsh turadi */
+export function Shield({ id, color, size = 22, crest = -1 }: { id: number; color: number; size?: number; crest?: number }) {
   const light = ((color >> 16) * 3 + ((color >> 8) & 255) * 6 + (color & 255)) / 10 > 150;
   const mark = light ? mix(color, 0, 0.14) : mix(color, 235, 0.68), k = `s${id}`;
   const art = [
@@ -33,7 +37,8 @@ export function Shield({ id, color, size = 22 }: { id: number; color: number; si
   return (
     <svg className="shield" width={size * 0.8} height={size} viewBox="0 0 20 25" aria-hidden>
       <clipPath id={k}><path d="M0.5 0.5H19.5V13C19.5 19 13 23 10 24.5C7 23 0.5 19 0.5 13Z" /></clipPath>
-      <g clipPath={`url(#${k})`}><rect width={20} height={26} fill={css(color)} /><g fill={mark}>{art[id % art.length]}</g></g>
+      <g clipPath={`url(#${k})`}><rect width={20} height={26} fill={css(color)} />{crest < 0 && <g fill={mark}>{art[id % art.length]}</g>}</g>
+      {crest >= 0 && <Emblem n={crest} x={1.5} y={2.5} size={17} />}
       <path d="M0.5 0.5H19.5V13C19.5 19 13 23 10 24.5C7 23 0.5 19 0.5 13Z" fill="none" stroke="rgba(200,190,175,.35)" />
     </svg>
   );
@@ -43,6 +48,7 @@ export function Shield({ id, color, size = 22 }: { id: number; color: number; si
 type Box = [string, number, number, number, number];
 const Y = '#f0b23a', Y2 = '#ffd978', Y3 = '#b5741d', S = '#d6a27a', K = '#4b3a2c', ST = '#d9dde0', ST2 = '#98a1a7', BR = '#8c5f3b', RO = '#a5502f', G = '#a49c8a', G2 = '#7d7566', BL = '#7ba6e4', BL2 = '#b6cff3', DK = '#17120e';
 const ICON: Record<string, Box[]> = {
+  ...SITE_ICON,
   gold: [[Y, 5, 1, 6, 14], [Y, 3, 3, 10, 10], [Y, 1, 5, 14, 6], [Y2, 5, 2, 3, 2], [Y2, 3, 4, 2, 5], [Y2, 7, 4, 2, 5], [Y3, 7, 9, 2, 3], [Y3, 12, 6, 2, 5], [Y3, 6, 13, 6, 1], [Y3, 11, 11, 2, 2]],
   people: [[S, 10, 1, 4, 4], [K, 10, 0, 4, 2], ['#7d4a38', 9, 5, 6, 6], [K, 10, 11, 2, 2], [K, 12, 11, 2, 2], [S, 3, 5, 4, 3], ['#37506e', 2, 3, 6, 3], ['#4a6a92', 1, 8, 7, 5], ['#37506e', 1, 11, 7, 2], [K, 2, 13, 2, 2], [K, 5, 13, 2, 2]],
   soldier: [[BR, 12, 0, 1, 15], [ST, 11, 0, 3, 3], [ST2, 4, 1, 5, 3], [S, 5, 4, 3, 2], ['#7d4a38', 3, 6, 7, 6], ['#5c3427', 3, 10, 7, 2], [K, 4, 12, 2, 3], [K, 7, 12, 2, 3], [S, 10, 7, 2, 2]],
@@ -92,4 +98,10 @@ export function Panel({ title, children, className = '', onClose, open = true, o
 }
 export function Fold({ open, onClick }: { open: boolean; onClick: () => void }) {
   return <button className="sq" onClick={onClick} aria-expanded={open} aria-label={open ? "Yig'ish" : 'Ochish'}><i className={open ? 'up' : 'dn'} /></button>;
+}
+
+/** Kim gapiryapti: hukmdor yuzi, burchagida davlat qalqoni. Mayda bekliklarda faqat qalqon */
+export function Envoy({ client, id }: { client: Client; id: number }) {
+  const face = client.face(id), shield = <Shield id={id} color={client.shade(id)} size={face ? 22 : 30} crest={client.crest(id)} />;
+  return face ? <span className="envoy"><Portrait face={face} size={46} />{shield}</span> : shield;
 }
