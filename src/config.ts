@@ -14,9 +14,6 @@ export const SIZES: Record<SizeId, { w: number; h: number; realms: number; minor
 export const COUNTS = { realms: [4, 40], minors: [0, 190] } as const;
 export interface Counts { realms: number; minors: number }
 
-export const WORLD_TYPES = ['continent', 'twin', 'archipelago', 'innersea', 'ring', 'valley'] as const;
-export type WorldType = (typeof WORLD_TYPES)[number];
-
 /** Aholi va lashkar. Videodan o'lchangan sonlarga moslangan. */
 export const POP = {
   start: 2200,

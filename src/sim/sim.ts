@@ -1,6 +1,6 @@
 import {
   CITY, DIFFICULTY, FERTILITY, GOLD, POP, POST, SIZES, T, TERRAIN_COST, TICK, VASSAL, WAR, WIN_SHARE,
-  type Building, type SizeId, type WorldType,
+  type Building, type SizeId,
 } from '../config';
 import { think } from './ai';
 import { newHeap, pop, push, type Heap } from './heap';
@@ -9,6 +9,7 @@ import { build, growCities, stepTrade, type Road, type Trader } from './trade';
 import { minorName, realmName, townName } from './names';
 import { hashSeed, Rng } from './rng';
 import type { World } from './worldgen';
+import type { OldType } from './worldgen4';
 
 export interface Nation {
   id: number;
@@ -130,7 +131,9 @@ export type NoteCode =
   | 'sea' | 'own' | 'pact' | 'noTroops' | 'noWay' | 'boats' | 'poor' | 'cityNear' | 'cityLand' | 'taken' | 'noCoast' | 'cityBusy' | 'vassals' | 'postOwn' | 'postMax';
 
 export interface SimOptions {
-  seed: string; size: SizeId; type: WorldType | 'random'; difficulty: number; name: string; color: number;
+  seed: string; size: SizeId; difficulty: number; name: string; color: number;
+  /** Faqat 1.0 gacha saqlangan o'yinlarda bor: dunyosi eski qoida bilan quriladi */
+  type?: OldType;
   /** Davlat va beklik soni; berilmasa, hajmga qarab */
   realms?: number; minors?: number;
 }

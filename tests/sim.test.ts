@@ -4,7 +4,7 @@ import { holdOf, Sim, type SimOptions } from '../src/sim/sim';
 import { build } from '../src/sim/trade';
 
 const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficulty: 1, name: 'Men', color: 0xffffff };
-const world = generateWorld(opt.seed, opt.size, opt.type);
+const world = generateWorld(opt.seed, opt.size);
 const fresh = () => new Sim(world, structuredClone(opt));
 const run = (s: Sim, sec: number) => { for (let i = 0; i < sec * 10; i++) s.step(); };
 const freeCell = (s: Sim) => {
@@ -65,6 +65,7 @@ describe("o'yin", () => {
     const s = fresh();
     s.command({ t: 'start', cell: freeCell(s) });
     run(s, 200);
+    s.countAway(); // oxirgi qadamda uyga qaytgan askar ikki marta sanalmasin
     const count = new Array(s.s.nations.length).fill(0);
     for (const o of s.s.owner) count[o]++;
     for (const n of s.s.nations) {

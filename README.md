@@ -20,7 +20,7 @@ npm run build    # dist/ papkasi
 | Papka | Vazifasi |
 | --- | --- |
 | `src/config.ts` | Barcha o'yin sonlari: o'sish, jang, narx, qiyinlik, xarita hajmi |
-| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita, `relief` tog' soyasi va dengiz tubi, `sim` mexanika, `trade` shahar va savdo, `pockets` uzilgan parchalar, `ai` raqiblar |
+| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita (`worldgen4` faqat 1.0 gacha saqlangan o'yinlar uchun), `relief` tog' soyasi va dengiz tubi, `sim` mexanika, `trade` shahar va savdo, `pockets` uzilgan parchalar, `ai` raqiblar |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
 | `src/ui/` | React panellar, matnlar `uz.ts` da |
