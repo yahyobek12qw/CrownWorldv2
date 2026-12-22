@@ -6,10 +6,9 @@ import type { SimEvent } from '../sim/sim';
 import { Client } from '../worker/client';
 import type { City } from '../sim/sim';
 import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, PostCard, tierOf, Toasts, useEscape, Wars } from './Hud';
-import { Armies, ArmyCard, FoeCard, HireCard, type Pick } from './Army';
 import { Panel, Pennant } from './bits';
 import { Menu } from './Menu';
-import { BUILD_TEXT, clock, NOTE, SKILL, TERRAIN, TIER } from './uz';
+import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
 
 const client = new Client();
 if (import.meta.env.DEV || location.search.includes('sinov')) (window as unknown as { cw: Client }).cw = client;
@@ -20,7 +19,7 @@ function cityAt(cell: number, z: number): City | undefined {
   return client.cities.find((c) => Math.hypot((c.cell % w) - (cell % w), Math.floor(c.cell / w) - Math.floor(cell / w)) < r);
 }
 
-interface Card { city?: City; post?: number; army?: number; id: number; cell: number; x: number; y: number }
+interface Card { city?: City; post?: number; id: number; cell: number; x: number; y: number }
 
 export function App() {
   useSyncExternalStore(client.subscribe, client.snapshot);
@@ -34,7 +33,6 @@ export function App() {
   const setBuilding = useCallback((b: boolean) => { setBuild(b); setPost(false); }, []);
   const setPosting = useCallback((b: boolean) => { setPost(b); setBuild(false); }, []);
   const [card, setCard] = useState<Card | null>(null);
-  const [pick, setPick] = useState<Pick | null>(null);
   const [trade, setTrade] = useState(false);
   const [pause, setPause] = useState(false);
   const [help, setHelp] = useState(false);
@@ -79,14 +77,8 @@ export function App() {
 
   const f = client.frame;
   const started = !!f?.started && !client.demo;
-  const armies = f?.armies ?? [];
-  const chosen = pick && pick.k !== 'hire' ? armies.find((a) => a.id === pick.id) : undefined;
-  const mineArmy = pick?.k === 'mine' && chosen ? chosen : null;
-  const live = useRef({ phase, share, building, posting, started, army: mineArmy });
-  live.current = { phase, share, building, posting, started, army: mineArmy };
-  // Tanlangan armiya tugagan yoki ko'rinmay qolgan bo'lsa, oynasi ham yopiladi
-  const lostPick = started && !!pick && pick.k !== 'hire' && !chosen;
-  useEffect(() => { if (lostPick) setPick(null); }, [lostPick]);
+  const live = useRef({ phase, share, building, posting, started });
+  live.current = { phase, share, building, posting, started };
 
   useEffect(() => {
     const v = view.current!;
@@ -99,17 +91,6 @@ export function App() {
       if (s.building) { client.cmd({ t: 'city', cell: t.cell }); setBuilding(false); return; }
       if (s.posting) { client.cmd({ t: 'post', cell: t.cell, share: s.share }); setPosting(false); return; }
       const o = client.owner[t.cell], n = client.nations[o];
-      const unit = t.right ? null : v.armyAt(t.x, t.y);
-      if (unit?.owner === client.player) { setPick(s.army?.id === unit.id ? null : { k: 'mine', id: unit.id }); return; }
-      if (s.army && !t.right) {
-        // Armiya tanlangan: bosilgan joyga boradi. Tinch davlat bo'lsa, avval oynasi chiqadi.
-        if (!s.army.polks.length) { say(NOTE.armyEmpty, true); return; }
-        if (o && o !== client.player && (!n.minor || client.live[o]?.lord) && client.live[o]?.lord !== client.player && !client.frame?.wars.some((w) => w.foe === o)) { setCard({ id: o, cell: t.cell, x: t.x, y: t.y, army: s.army.id }); return; }
-        client.cmd({ t: 'march', id: s.army.id, cell: t.cell });
-        if (client.world!.terrain[t.cell]) { v.ring(t.cell, o && o !== client.player ? 0xff7a4d : 0xffe39a); setPick(null); }
-        return;
-      }
-      if (unit) { setPick({ k: 'foe', id: unit.id }); return; }
       if (o === client.player || (o && t.right)) {
         const w = client.world!.w, p = o === client.player && client.frame?.posts.find((q) => Math.hypot((q.cell % w) - (t.cell % w), Math.floor(q.cell / w) - Math.floor(t.cell / w)) < Math.max(3, (13 * uiScale()) / v.cam.z));
         if (p) { setCard({ post: p.id, id: o, cell: p.cell, x: t.x, y: t.y }); return; }
@@ -133,8 +114,6 @@ export function App() {
       setHover(s.started ? o : 0);
       if (cell < 0 || !w || s.phase !== 'play') { setTip(null); return; }
       const t = w.terrain[cell], q = o ? cityAt(cell, v.cam.z) : undefined;
-      const unit = s.started ? v.armyAt(x, y) : null;
-      if (unit) { setTip({ x, y, text: `${unit.lead.name}: ${short(unit.men)} askar` }); return; }
       // Davlat ma'lumoti tepadagi kartochkada, bu yerda faqat joyning o'zi
       if (q) { setTip({ x, y, text: q.ruin ? `${q.name} xarobasi` : `${q.name}: ${short(q.pop)} aholi` }); return; }
       if (o && s.started && !s.building) { setTip(null); return; }
@@ -170,24 +149,6 @@ export function App() {
         if (e.by === me) say(`${c} shahri olindi, o'lja ${e.loot} oltin.${e.ruin ? ' Shahar xarobaga aylandi.' : ''}`); else if (e.from === me) say(`${c} shahri qo'ldan ketdi!`, true);
         break;
       }
-      case 'army': {
-        const text: Record<typeof e.what, string> = {
-          raised: `${e.name} xizmatingizga kirdi. Endi unga polk tuzing.`,
-          arrived: `${e.name} manzilga yetib bordi.`,
-          stop: `${e.name} to'xtadi: yo'lda ${nm(e.n)} yeri bor.`,
-          weary: `${e.name} ko'p askar yo'qotdi va shaharga chekinmoqda.`,
-          trapped: `${e.name} ko'p askar yo'qotdi, chekinishga esa yo'l yo'q!`,
-          lost: `${e.name} armiyasi yo'q qilindi!`,
-          beaten: `Dushman sarkardasi ${e.name} armiyasi tor-mor qilindi!`,
-          level: `${e.name}: ${SKILL[e.n]?.toLowerCase()} mahorati oshdi.`,
-        };
-        say(text[e.what], ['weary', 'trapped', 'lost'].includes(e.what));
-        const a = e.what === 'raised' && client.frame?.armies.find((q) => q.owner === me && q.lead.name === e.name && !q.polks.length);
-        if (a) { setPick({ k: 'mine', id: a.id }); view.current?.focus(a.cell, Math.max(4.2, view.current.near)); }
-        break;
-      }
-      case 'ring': say(e.owner === me ? "Yeringizning bir bo'lagi qurshovda! 1 daqiqada yo'l ochilmasa, u yer taslim bo'ladi." : `${nm(e.owner)} qo'shini qurshovda! 1 daqiqa ushlab tursangiz, taslim bo'ladi.`, e.owner === me); break;
-      case 'ringEnd': say(e.owner === me ? `Qurshovdagi yeringiz taslim bo'ldi: ${short(e.men)} askar asir tushdi.` : `Qurshovdagi dushman taslim bo'ldi: ${short(e.men)} askar asir olindi!`, e.owner === me); break;
       case 'end': setEnd({ win: e.win, by: e.by }); client.speed(0); break;
     }
   }), [say]);
@@ -235,16 +196,11 @@ export function App() {
       if (k === 'b') setBuilding(!live.current.building);
       if (k === 'g' && live.current.started) setPosting(!live.current.posting);
       if (k === 'h') view.current?.home();
-      if (k === 'q') {
-        const list = client.frame?.armies.filter((a) => a.owner === client.player) ?? [];
-        const a = list[(list.findIndex((q) => q.id === live.current.army?.id) + 1) % Math.max(1, list.length)];
-        if (a) { setPick({ k: 'mine', id: a.id }); view.current?.focus(a.cell, view.current.near); }
-      }
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, []);
-  useEscape(() => { if (card) setCard(null); else if (pick) setPick(null); else if (building || posting) setBuilding(false); else if (phase === 'play') togglePause(!pause); });
+  useEscape(() => { if (card) setCard(null); else if (building || posting) setBuilding(false); else if (phase === 'play') togglePause(!pause); });
 
   const togglePause = (open: boolean) => {
     setPause(open);
@@ -253,10 +209,10 @@ export function App() {
   };
   const toMenu = () => {
     if (started && !client.frame?.over) client.save('auto');
-    setPhase('menu'); setPause(false); setEnd(null); setCard(null); setPick(null); setBuilding(false);
+    setPhase('menu'); setPause(false); setEnd(null); setCard(null); setBuilding(false);
     client.speed(1);
   };
-  const play = () => { setPhase('play'); setEnd(null); setCard(null); setPick(null); client.speed(1); };
+  const play = () => { setPhase('play'); setEnd(null); setCard(null); client.speed(1); };
   const focus = (id: number) => {
     // Urush bo'lsa, jang joyi, aks holda davlat markazi
     const a = client.frame?.attacks.find((q) => !q.home && ((q.from === id && q.to === client.player) || (q.from === client.player && q.to === id)));
@@ -279,15 +235,14 @@ export function App() {
   const W = window.innerWidth / ui, H = window.innerHeight / ui;
   const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : 250))) };
   if (view.current) view.current.trail = trade && card?.city && f?.city?.cell === card.city.cell ? f.city.routes.map((q) => q.road) : [];
-  if (view.current) view.current.selected = chosen?.id ?? 0;
   if (view.current && (card || !hover)) view.current.hover = card && !card.city && card.post === undefined ? card.id : 0;
   return (
-    <div style={{ '--ui': ui } as React.CSSProperties} className={`app ${pause ? 'held' : ''} ${building || posting || mineArmy || (phase === 'play' && !started) ? 'aim' : ''}`}>
+    <div style={{ '--ui': ui } as React.CSSProperties} className={`app ${pause ? 'held' : ''} ${building || posting || (phase === 'play' && !started) ? 'aim' : ''}`}>
       <div ref={host} className="map" />
       <div className="ui">
       {phase === 'menu' && <Menu client={client} onPlay={play} />}
       {phase === 'play' && client.opt && <>
-        {started && <div className="left"><Board client={client} focus={focus} />{mine?.alive && <Armies client={client} pick={pick} setPick={setPick} go={go} />}<Wars client={client} focus={focus} /></div>}
+        {started && <div className="left"><Board client={client} focus={focus} /><Wars client={client} focus={focus} /></div>}
         <div className="right"><Clock client={client} onMenu={() => togglePause(!pause)} onPause={() => client.speed(client.frame?.speed ? 0 : 1)} onHome={() => view.current?.home()} />{pause && <Panel className="paused">
           {help ? <><h3>Qanday o'ynaladi</h3><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
             <h3>To'xtatildi</h3><small>Davom etmaguningizcha o'yin qotib turadi</small>
@@ -298,13 +253,13 @@ export function App() {
             <button onClick={toMenu}>O'yindan chiqish</button>
             <small>Xarita urug'i: <b>{client.world?.seed}</b></small>
           </>}
-        </Panel>}{started && !pause && pick && (pick.k === 'hire' ? <HireCard client={client} close={() => setPick(null)} /> : pick.k === 'mine' ? <ArmyCard client={client} id={pick.id} close={() => setPick(null)} /> : <FoeCard client={client} id={pick.id} close={() => setPick(null)} />)}{started && <Offers client={client} />}</div>
-        {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} posting={posting} setPosting={setPosting} go={go} ruins={ruins.length} onRuins={nextRuin} onArmy={(id) => setPick({ k: 'foe', id })} />}
+        </Panel>}{started && <Offers client={client} />}</div>
+        {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} posting={posting} setPosting={setPosting} go={go} ruins={ruins.length} onRuins={nextRuin} />}
         {!started && f && <Panel className="pick"><small>O'yin boshlanishi</small><i><Pennant color={client.nations[client.player]?.color ?? 0} w={9} h={13} /> {client.opt.name}</i><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Daryo bo'yi unumdorroq.</p></Panel>}
         {building && <Panel className="pick up"><small>Yangi shahar</small><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish: Esc.</p></Panel>}
         {posting && <Panel className="pick up"><small>Qo'riqchi, {Math.round(share * 100)}% askar</small><b>Himoya qilinadigan joyni bosing</b><p>O'z yeringizdagi chegaraga yaqin joy yaxshi. Bekor qilish: Esc.</p></Panel>}
         {started && client.world && <MiniMap client={client} view={getView} />}
-        {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} onTrade={setTrade} /> : card.post !== undefined ? <PostCard client={client} cell={card.cell} id={card.post} share={share} close={() => setCard(null)} /> : !card.id ? <LandCard client={client} cell={card.cell} share={share} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} share={share} army={armies.find((a) => a.id === card.army)} onSent={() => setPick(null)} close={() => setCard(null)} />}</div>}
+        {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} onTrade={setTrade} /> : card.post !== undefined ? <PostCard client={client} cell={card.cell} id={card.post} share={share} close={() => setCard(null)} /> : !card.id ? <LandCard client={client} cell={card.cell} share={share} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} share={share} close={() => setCard(null)} />}</div>}
         {started && (card && !card.city ? card.id : hover) > 0 && <HoverCard client={client} id={card && !card.city ? card.id : hover} />}
         {tip && !card && <div className="tip" style={{ left: tip.x / ui + 14, top: tip.y / ui + 16 }}>{tip.text}</div>}
       </>}

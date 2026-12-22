@@ -1,5 +1,4 @@
-import type { Counts, PolkType, SizeId, WorldType } from '../config';
-import type { Army, Lead } from '../sim/army';
+import type { Counts, SizeId, WorldType } from '../config';
 import type { Label } from '../sim/labels';
 import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Post, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { CityView } from '../sim/trade';
@@ -31,23 +30,6 @@ export interface BoatView { id: number; from: number; troops: number; x: number;
 export interface TraderView { id: number; owner: number; x: number; y: number; dx: number; sea: boolean }
 /** path: silliqlangan yo'l, x va y ketma-ket */
 export interface RoadView { path: number[]; sea: boolean; mine: boolean }
-export type Fed = 'ok' | 'low' | 'sea' | 'cut';
-export interface ArmyView {
-  id: number; owner: number; x: number; y: number; cell: number; lead: Lead; men: number; full: number; order: Army['order']; foe: number;
-  polks: { t: PolkType; n: number; xp: number }[]; ship: boolean; fed: Fed; force: number;
-  /** nechta soniyadan keyin maxsus buyruq tayyor, va hozirgisi yana qancha davom etadi */
-  wait: number; active: number;
-  /** boradigan yo'li; dushmanniki faqat bizga qarab kelayotgan bo'lsa */
-  route: number[] | null; target: number;
-  /** shahar yaqinida: polk tuzsa bo'ladi */
-  town: boolean; fresh: boolean;
-}
-export interface StaffView {
-  court: { lead: Lead; price: number }[]; armies: number; armyCap: number; polks: number; polkCap: number; size: number; pay: number;
-  prices: Record<PolkType, number>;
-}
-/** O'rab olingan bo'lak: rows = [y, x0, x1, ...] qatorlari */
-export interface RingView { owner: number; by: number; cell: number; left: number; rows: number[] }
 export interface NationLook {
   id: number; border: boolean; fleet: NoteCode | null; vassals: number; grudge: boolean;
   block: Record<OfferKind, ReturnType<Sim['askBlock']>>; wait: Record<OfferKind, number>;
@@ -59,7 +41,6 @@ export interface Frame {
   offers: (Offer & { left: number })[]; pacts: { with: number; left: number }[]; wars: WarView[]; labels: Label[] | null;
   /** o'yinchining qo'riqchilari va unga tayyorlanayotgan hujumlar */
   posts: Post[]; plots: { from: number; to: number; cell: number; left: number; sea: boolean }[];
-  armies: ArmyView[]; staff: StaffView; rings: RingView[];
   cityPrice: number; started: boolean; over: boolean;
   past: PastWar[]; traders: TraderView[]; roads: RoadView[] | null; look: NationLook | null; city: CityView | null;
 }

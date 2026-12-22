@@ -4,7 +4,6 @@ import { realmsTotal, type City, type Offer, type OfferKind } from '../sim/sim';
 import { blocked, type CityView } from '../sim/trade';
 
 import { TONE, type Client } from '../worker/client';
-import type { ArmyView } from '../worker/protocol';
 import type { MapView } from '../render/view';
 import { Fold, Icon, Panel, Pennant, Shield } from './bits';
 import { full, short } from './scale';
@@ -177,9 +176,9 @@ export function Offers({ client }: { client: Client }) {
 }
 const REFUSED: Record<OfferKind, string> = { peace: 'Sulh rad etildi', pact: 'Shartnoma rad etildi', submit: "Bo'ysunish rad etildi", demand: "Bo'ysunishdan bosh tortdi" };
 
-export function Bar({ client, share, setShare, building, setBuilding, posting, setPosting, go, ruins, onRuins, onArmy }: {
+export function Bar({ client, share, setShare, building, setBuilding, posting, setPosting, go, ruins, onRuins }: {
   client: Client; share: number; setShare: (n: number) => void; building: boolean; setBuilding: (b: boolean) => void; posting: boolean; setPosting: (b: boolean) => void;
-  go: (x: number, y: number) => void; ruins: number; onRuins: () => void; onArmy: (id: number) => void;
+  go: (x: number, y: number) => void; ruins: number; onRuins: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const recent = useRef<{ t: number; pop: number }[]>([]);
@@ -202,8 +201,7 @@ export function Bar({ client, share, setShare, building, setBuilding, posting, s
   const raids = f.attacks.filter((a) => a.to === client.player && !a.home && a.troops > 20);
   const boats = f.boats.filter((b) => b.from === client.player && !b.back);
   const plots = f.plots.filter((p) => p.to === client.player || client.live[p.to]?.lord === client.player);
-  const guards = f.posts.reduce((n, p) => n + p.troops, 0), corps = f.armies.reduce((n, a) => n + (a.owner === client.player ? a.men : 0), 0), out = me.away - guards - corps;
-  const hosts = f.armies.filter((a) => a.owner !== client.player && a.route && client.owner[a.target] === client.player);
+  const guards = f.posts.reduce((n, p) => n + p.troops, 0), out = me.away - guards;
   const soon = f.pacts.filter((p) => p.left < 30), calm = f.pacts.length - soon.length;
   return (
     <div className="bottom">
@@ -213,7 +211,6 @@ export function Bar({ client, share, setShare, building, setBuilding, posting, s
             {client.owner[p.cell] === client.player && me.ready * share >= 10 && <button className="guard" onClick={() => client.cmd({ t: 'post', cell: p.cell, share })} title={`${short(me.ready * share)} askarni shu yerga qo'yish`}>Himoyalash</button>}</span>
         ))}
         {raids.map((a) => <span key={a.id} className="order raid" title="Sizga hujum qilmoqda"><button onClick={() => go(a.x, a.y)}><Icon n="keep" size={12} /> <b>{short(a.troops)}</b> <Pennant color={client.shade(a.from)} w={7} h={10} /> {client.nations[a.from].name}</button></span>)}
-        {hosts.map((a) => <span key={`h${a.id}`} className="order raid" title="Dushman armiyasi sizga qarab kelmoqda"><button onClick={() => { go(a.x, a.y); onArmy(a.id); }}><Icon n="alarm" size={12} /> <b>{short(a.men)}</b> <Pennant color={client.shade(a.owner)} w={7} h={10} /> {a.lead.name} armiyasi</button></span>)}
         {homeward.map((a) => <span key={a.id} className="order home" title="Askar uyga qaytmoqda"><Icon n="back" size={11} /> <b>{short(a.troops)}</b> {a.to > 0 && <Pennant color={client.shade(a.to)} w={7} h={10} />} {a.to ? client.nations[a.to].name : 'Qaytmoqda'}</span>)}
         {boats.map((b) => <span key={b.id} className="order"><button onClick={() => go(b.x, b.y)}><Icon n="ship" size={11} /> <b>{short(b.troops)}</b> kemada <em>{clock(b.left)}</em></button><button onClick={() => client.cmd({ t: 'retreat', id: b.id })} aria-label="Qaytarish">×</button></span>)}
         {attacks.map((a) => (
@@ -248,7 +245,7 @@ export function Bar({ client, share, setShare, building, setBuilding, posting, s
   );
 }
 
-export function NationCard({ client, id, cell, share, army, onSent, close }: { client: Client; id: number; cell: number; share: number; army?: ArmyView; onSent: () => void; close: () => void }) {
+export function NationCard({ client, id, cell, share, close }: { client: Client; id: number; cell: number; share: number; close: () => void }) {
   const [more, setMore] = useState<OfferKind | ''>('');
   useEffect(() => { client.look(id, cell, -1); return () => client.look(0, -1, -1); }, [client, id, cell]);
   const n = client.live[id], info = client.nations[id], f = client.frame, me = client.live[client.player];
@@ -257,7 +254,7 @@ export function NationCard({ client, id, cell, share, army, onSent, close }: { c
   const [rel, tone] = relation(client, id);
   const vassal = n.lord === client.player, bound = vassal || me.lord === id;
   const pact = f.pacts.some((p) => p.with === id) || look?.fleet === 'pact';
-  const force = army ? army.force : me.ready * share, odds = force / Math.max(1, n.ready + n.pop * 0.035);
+  const odds = (me.ready * share) / Math.max(1, n.ready + n.pop * 0.035);
   const few = me.ready * share < 10;
   const act = (g: () => void) => () => { g(); close(); };
   const mayAsk = (kind: OfferKind) => {
@@ -277,7 +274,7 @@ export function NationCard({ client, id, cell, share, army, onSent, close }: { c
       {more === kind && !off && <div className="deep"><ul>{ASK_TERMS[kind]?.map((t) => <li key={t}>{t}</li>)}</ul><button className="violet" onClick={ask(kind)}>{send}</button></div>}
     </>;
   };
-  const noWar = pact ? 'Shartnoma kuchda' : army ? '' : few ? 'Askar yetarli emas' : look && !look.border ? "Chegara yo'q" : '';
+  const noWar = pact ? 'Shartnoma kuchda' : few ? 'Askar yetarli emas' : look && !look.border ? "Chegara yo'q" : '';
   const noFleet = look?.fleet ? FLEET_WHY[look.fleet] ?? NOTE[look.fleet] : few ? 'Askar yetarli emas' : '';
   return (
     <Panel className="card nation" title={<><Pennant color={client.shade(id)} w={12} h={17} /> <b>{info.name}</b><small className={tone}>{rel}</small></>} onClose={close}>
@@ -285,8 +282,8 @@ export function NationCard({ client, id, cell, share, army, onSent, close }: { c
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}
         {!vassal && <button className="act danger" onClick={act(() => client.cmd({ t: 'break', to: id }))}><Icon n="sword" size={18} /><b>Mustaqillik e'lon qilish</b><small>Urush</small></button>}
       </> : <>
-        <button className="act danger" disabled={!!noWar} onClick={act(() => { if (army) { client.cmd({ t: 'march', id: army.id, cell }); onSent(); } else client.cmd({ t: 'attack', cell, share }); })} title={noWar ? '' : odds > 1.6 ? 'Ustunlik bizda' : odds > 0.9 ? 'Kuchlar teng' : 'Xavfli: dushman kuchliroq'}>
-          <Icon n="sword" size={18} /><b>{war || info.minor ? 'Hujum' : "Urush e'lon qilish"}</b><small>{noWar || (army ? <>{army.lead.name}, {short(army.men)}</> : <><Icon n="soldier" size={11} /> {short(me.ready * share)}</>)}</small>
+        <button className="act danger" disabled={!!noWar} onClick={act(() => client.cmd({ t: 'attack', cell, share }))} title={noWar ? '' : odds > 1.6 ? 'Ustunlik bizda' : odds > 0.9 ? 'Kuchlar teng' : 'Xavfli: dushman kuchliroq'}>
+          <Icon n="sword" size={18} /><b>{war || info.minor ? 'Hujum' : "Urush e'lon qilish"}</b><small>{noWar || <><Icon n="soldier" size={11} /> {short(me.ready * share)}</>}</small>
         </button>
         <button className="act" disabled={!look || !!noFleet} onClick={act(() => client.cmd({ t: 'fleet', cell, share }))}>
           <Icon n="ship" size={18} /><b>Kema yuborish</b><small>{noFleet || <><Icon n="soldier" size={11} /> {short(me.ready * share)}</>}</small>

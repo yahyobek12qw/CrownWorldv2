@@ -1,11 +1,10 @@
-import { ARMY, POLKS, SUPPLY, TICK, WAR, type Counts, type PolkType } from '../config';
-import { armyCap, leadPrice, men, polkCap, polkPrice, polkSize, power } from '../sim/army';
+import { TICK, WAR, type Counts } from '../config';
 import { placeLabels } from '../sim/labels';
 import { makeRelief } from '../sim/relief';
 import { Sim, type OfferKind } from '../sim/sim';
 import { cityView } from '../sim/trade';
 import { generateWorld, type World } from '../sim/worldgen';
-import type { ArmyView, AttackView, Fed, Frame, FromWorker, NationLook, RingView, StaffView, ToWorker } from './protocol';
+import type { AttackView, Frame, FromWorker, NationLook, ToWorker } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
 const send = (m: FromWorker, move: Transferable[] = []) => self.postMessage(m, move);
@@ -45,7 +44,6 @@ function begin(s: Sim, show = false): void {
   demo = show;
   citySig = '';
   roadSig = '';
-  ringKey = '';
   look = { nation: 0, cell: -1, city: -1 };
   labelAt = 0;
   debt = 0;
@@ -117,59 +115,6 @@ function lookAt(s: Sim, id: number): NationLook | null {
   };
 }
 
-const FED: Record<number, Fed> = { 255: 'cut', 254: 'ok', 200: 'sea' };
-/** O'z armiyalarimiz va urushdagi yoki hujumga tayyorlanayotgan davlatniki. Boshqalarniki xaritani to'ldirmaydi. */
-function armyViews(s: Sim): ArmyView[] {
-  const st = s.s, me = st.player, w = s.w, out: ArmyView[] = [];
-  for (const a of st.armies) {
-    const mine = a.owner === me;
-    if (!mine && !s.warOf(me, a.owner) && !st.plots.some((p) => p.from === a.owner && p.to === me)) continue;
-    if (!mine && !a.polks.length) continue;
-    const i = Math.floor(a.pos), f = a.pos - i, next = a.path[i + 1], x = a.cell % w, y = (a.cell / w) | 0, go = next !== undefined && !a.stuck && st.owner[next] === a.owner ? f : 0;
-    const v = s.supply[a.cell], land = s.terrain[a.cell] > 0, target = a.path.length ? a.path[a.path.length - 1] : -1, aims = target >= 0 && (st.owner[target] === me || a.foe === me);
-    out.push({
-      id: a.id, owner: a.owner, cell: a.cell, x: x + 0.5 + (go ? ((next % w) - x) * go : 0), y: y + 0.5 + (go ? (((next / w) | 0) - y) * go : 0),
-      lead: a.lead, men: men(a), full: a.polks.length * polkSize(st.nations[a.owner]), order: a.order, foe: a.foe, polks: a.polks, ship: !land,
-      fed: land ? FED[v] ?? (v > SUPPLY.full + 10 ? 'low' : 'ok') : 'sea', force: power(s, a, a.order === 'march' ? 'att' : 'def', a.cell),
-      wait: Math.max(0, a.trickAt - s.time), active: Math.max(0, a.trickTill - s.time),
-      route: a.order !== 'hold' && a.path.length - i > 2 && (mine || aims) ? thin(a.path.slice(i), 3) : null, target,
-      town: land && v <= ARMY.nearCity, fresh: s.time - a.fought < 4,
-    });
-  }
-  return out;
-}
-function staff(s: Sim): StaffView {
-  const n = s.s.nations[s.s.player], list = s.s.armies.filter((a) => a.owner === n.id);
-  return {
-    court: n.court.map((lead) => ({ lead, price: leadPrice(lead) })), armies: list.length, armyCap: armyCap(s, n), polks: list.reduce((q, a) => q + a.polks.length, 0), polkCap: polkCap(s, n),
-    size: polkSize(n), pay: s.upkeep[n.id], prices: Object.fromEntries(POLKS.map((t) => [t, polkPrice(n, t)])) as Record<PolkType, number>,
-  };
-}
-/** O'yinchiga tegishli qurshovlar: bo'lak kataklari qatorlab yig'iladi */
-let ringKey = '', ringList: (Omit<RingView, 'left'> & { since: number })[] = [];
-function ringViews(s: Sim): RingView[] {
-  const st = s.s, me = st.player, w = s.w, mine = st.rings.filter((r) => r.owner === me || r.by === me), key = mine.map((r) => `${r.cell}/${r.cells}/${r.since}`).join();
-  if (key !== ringKey) {
-    ringKey = key;
-    ringList = mine.map((r) => {
-      const seen = new Set([r.cell]), q = [r.cell], lines = new Map<number, number[]>();
-      for (let k = 0; k < q.length && k < 40000; k++) {
-        const c = q[k], y = (c / w) | 0;
-        if (!lines.has(y)) lines.set(y, []);
-        lines.get(y)!.push(c % w);
-        for (const m of [c - 1, c + 1, c - w, c + w]) if (st.owner[m] === r.owner && s.supply[m] === 255 && !seen.has(m)) { seen.add(m); q.push(m); }
-      }
-      const rows: number[] = [];
-      for (const [y, xs] of lines) {
-        xs.sort((a, b) => a - b);
-        for (let i = 0, from = xs[0]; i < xs.length; i++) if (xs[i + 1] !== xs[i] + 1) { rows.push(y, from, xs[i] + 1); from = xs[i + 1]; }
-      }
-      return { owner: r.owner, by: r.by, cell: r.cell, since: r.since, rows };
-    });
-  }
-  return ringList.map(({ since, ...r }) => ({ ...r, left: Math.max(0, SUPPLY.ring - (s.time - since)) }));
-}
-
 /** Uzun yo'lni siyraklashtiradi, boshi va oxiri qoladi */
 function thin(p: number[], step = 4): number[] {
   return p.filter((_, i) => i % step === 0 || i === p.length - 1);
@@ -223,7 +168,7 @@ function frame(s: Sim): void {
     pacts: st.pacts.filter((p) => p.a === me || p.b === me).map((p) => ({ with: p.a === me ? p.b : p.a, left: p.until - s.time })),
     wars: st.wars.filter((w) => w.a === me || w.b === me).map((w) => {
       const foe = w.a === me ? w.b : w.a;
-      const sum = (f: number, t: number) => st.attacks.reduce((n, a) => n + (a.from === f && a.to === t && !a.home ? a.troops : 0), 0) + st.armies.reduce((n, a) => n + (a.owner === f && a.foe === t ? men(a) : 0), 0);
+      const sum = (f: number, t: number) => st.attacks.reduce((n, a) => n + (a.from === f && a.to === t && !a.home ? a.troops : 0), 0);
       return {
         foe, mine: sum(me, foe), theirs: sum(foe, me), lostMine: w.a === me ? w.lostA : w.lostB, lostTheirs: w.a === me ? w.lostB : w.lostA,
         land: w.a === me ? w.landA : -w.landA,
@@ -240,7 +185,6 @@ function frame(s: Sim): void {
     roads: roads === roadSig ? null : st.roads.map((r, i) => ({ sea: r.sea, path: sparse(curve(r.path, s.w), r.sea ? 5 : 3), mine: r.sea && st.traders.some((t) => t.road === i && t.owner === me) })),
     look: look.nation ? lookAt(s, look.nation) : null,
     city: look.city >= 0 ? (() => { const c = st.cities.find((q) => q.cell === look.city && q.owner === me); return c ? cityView(s, c) : null; })() : null,
-    armies: demo ? [] : armyViews(s), staff: staff(s), rings: demo ? [] : ringViews(s),
     cityPrice: s.cityPrice(st.nations[me]), started: st.nations[me].alive || st.over, over: st.over,
   };
   citySig = sig;
