@@ -22,10 +22,3 @@ function make(rng: Rng, tail: string[], used: Set<string>): string {
 export const realmName = (r: Rng, u: Set<string>) => make(r, REALM, u);
 export const minorName = (r: Rng, u: Set<string>) => make(r, MINOR, u);
 export const townName = (r: Rng, u: Set<string>) => make(r, TOWN, u);
-
-const LEAD = ['Alp', 'Arslon', 'Bahrom', 'Behzod', 'Botir', 'Doniyor', 'Eltuz', 'Elbek', 'Jasur', 'Kamol', 'Mirzo', 'Oybek', 'Qutlug\'', 'Rustam', 'Sanjar', 'Shohruh', 'Temir', "To'maris", "Tog'ay", 'Ulmas', 'Yodgor', 'Zafar', 'Oyxon', 'Barno', 'Kumush', 'Nodir', 'Saodat', 'Farrux', 'Siyovush', 'Chaqmoq'];
-const NICK = ['Botir', 'Mergan', 'Alp', 'Bahodir', 'Tarxon', 'Chavandoz', 'Dovul', 'Lochin', "Po'lat", 'Qalqon', 'Burgut', 'Tosh', 'Sher', "Bo'ron", 'Dono'];
-/** Sarkarda nomi: ism va laqab */
-export function leadName(r: Rng): string {
-  for (;;) { const a = r.pick(LEAD), b = r.pick(NICK); if (a !== b) return `${a} ${b}`; }
-}

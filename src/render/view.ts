@@ -5,7 +5,7 @@ import { T } from '../config';
 import type { City } from '../sim/sim';
 import { coastDistance, filled } from '../sim/worldgen';
 import type { Client } from '../worker/client';
-import type { ArmyView, AttackView, Frame, TraderView } from '../worker/protocol';
+import type { AttackView, Frame, TraderView } from '../worker/protocol';
 import { short, uiScale } from '../ui/scale';
 import { fragment, vertex } from './shader';
 import { Art, TOWN } from './sprites';
@@ -26,7 +26,6 @@ const cellHash = (c: number, k: number): number => {
 interface Man { s: Sprite; x: number; y: number; tx: number; ty: number; kind: number }
 interface Squad { men: Man[]; label: BitmapText; color: number; ours: boolean; seen: number; cx: number; cy: number }
 interface NameTag { box: Container; letters: BitmapText[]; wide: number[]; half: number; bow: number; tb: number; tl: number; len: number; pop: BitmapText; x: number; y: number; a: number; size: number; tx: number; ty: number; ta: number; ts: number; fresh: boolean; seen: number }
-interface Host { box: Container; men: Sprite[]; sig: string; flag: Sprite; fight: Sprite; count: BitmapText; name: BitmapText; a: ArmyView; x: number; y: number; seen: number; face: number }
 interface Fx { o: Container; t: number; life: number; kind: 'ring' | 'text' | 'cross'; x: number; y: number }
 interface CityPic {
   box: Container; land: Sprite | null; landSig: string; hamlet: Sprite; rim: Sprite; ring: Sprite; core: Sprite; flag: Container; cloth: Sprite; label: BitmapText; count: BitmapText;
@@ -46,9 +45,6 @@ export class MapView {
   private townLayer = new Container();
   private cityLayer = new Container();
   private unitLayer = new Container();
-  private ringLayer = new Graphics();
-  private routeLayer = new Graphics();
-  private armyLayer = new Container();
   private nameLayer = new Container();
   private cityText = new Container();
   private fxLayer = new Container();
@@ -67,10 +63,6 @@ export class MapView {
   private walkers = new Map<number, Walker>();
   private marks: Sprite[] = [];
   private posts = new Map<number, { s: Sprite; label: BitmapText }>();
-  private hosts = new Map<number, Host>();
-  private rings: { s: Sprite; label: BitmapText }[] = [];
-  /** Tanlangan armiya: atrofida halqa chiziladi */
-  selected = 0;
   private flash = 0;
   /** Tanlangan shaharning savdo yo'llari (roads ro'yxatidagi raqamlar) */
   trail: number[] = [];
@@ -128,7 +120,7 @@ export class MapView {
     if (this.dead) { this.app.destroy(true); return; }
     host.appendChild(this.app.canvas);
     this.art = new Art();
-    this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.ringLayer, this.seaLayer, this.walkLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.routeLayer, this.markLayer, this.armyLayer, this.fxLayer);
+    this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.seaLayer, this.walkLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.markLayer, this.fxLayer);
     this.app.stage.addChild(this.root);
     this.app.stage.eventMode = 'none';
     this.controls(this.app.canvas);
@@ -194,15 +186,11 @@ export class MapView {
   }
 
   private wipe(): void {
-    for (const m of [this.squads, this.boats, this.cities, this.names, this.walkers, this.posts, this.hosts]) m.clear();
-    for (const l of [this.townLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.fxLayer, this.walkLayer, this.markLayer, this.armyLayer]) l.removeChildren().forEach((c) => c.destroy({ children: true }));
+    for (const m of [this.squads, this.boats, this.cities, this.names, this.walkers, this.posts]) m.clear();
+    for (const l of [this.townLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.fxLayer, this.walkLayer, this.markLayer]) l.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.fx = [];
     this.marks = [];
-    this.rings = [];
     this.crown = null;
-    this.selected = 0;
-    this.ringLayer.clear();
-    this.routeLayer.clear();
     this.roadLayer.clear();
     this.seaLayer.clear();
     this.hover = 0;
@@ -298,7 +286,6 @@ export class MapView {
     for (const [id, v] of this.boats) if (v.seen !== this.stamp) { v.s.destroy(); v.label.destroy(); this.boats.delete(id); }
     if (this.recolor) { this.recolor = false; if (this.client.cities.length) this.setCities(); }
     this.setMarks(f);
-    this.setArmies(f);
     this.setTraders(f.traders);
     if (f.roads) this.setRoads();
     this.setSeaLines(f);
@@ -408,119 +395,6 @@ export class MapView {
       v.label.text = short(p.troops);
     }
     for (const [id, v] of this.posts) if (!live.has(id)) { v.s.destroy(); v.label.destroy(); this.posts.delete(id); }
-  }
-
-  /** Armiyalar: bayroq, soni va yaqindan har polkning bitta askari. O'zimizniki doim, dushmanniki urush paytida ko'rinadi. */
-  private setArmies(f: Frame): void {
-    for (const a of f.armies) {
-      const color = this.client.shade(a.owner);
-      let v = this.hosts.get(a.id);
-      if (!v) {
-        const flag = new Sprite(this.art.banner(color)), fight = new Sprite({ texture: this.art.swords, anchor: 0.5 });
-        flag.anchor.set(0.16, 0.97);
-        v = { box: new Container(), men: [], sig: '', flag, fight, count: this.text(0xffffff), name: this.text(0xffffff), a, x: a.x, y: a.y, seen: 0, face: 1 };
-        this.armyLayer.addChild(v.box, flag, fight, v.count, v.name);
-        this.hosts.set(a.id, v);
-      }
-      v.seen = this.stamp;
-      const next = a.route && a.route.length > 1 ? (a.route[Math.min(a.route.length - 1, 2)] % this.w) - a.x : 0;
-      if (Math.abs(next) > 1) v.face = next < 0 ? -1 : 1;
-      v.a = a;
-      v.flag.texture = a.ship ? this.art.boat(color) : this.art.banner(color);
-      const sig = `${color}|${a.ship}|${a.polks.map((p) => p.t).join()}`;
-      if (sig !== v.sig) {
-        v.sig = sig;
-        v.box.removeChildren().forEach((c) => c.destroy());
-        v.men = (a.ship ? [] : a.polks).map((p) => { const s = new Sprite(this.art.trooper(color, p.t)[0]); s.anchor.set(0.5, 0.9); v!.box.addChild(s); return s; });
-      }
-      v.count.text = a.polks.length ? short(a.men) : "bo'sh";
-      v.count.tint = a.fed === 'cut' ? 0xff8d78 : a.fed === 'low' ? 0xffcf7a : 0xffffff;
-      const name = a.owner === this.client.player ? a.lead.name : '';
-      if (v.name.text !== name) v.name.text = name;
-    }
-    for (const [id, v] of this.hosts) if (v.seen !== this.stamp) { for (const o of [v.box, v.flag, v.fight, v.count, v.name]) o.destroy({ children: true }); this.hosts.delete(id); }
-    const g = this.ringLayer.clear();
-    for (const r of f.rings) {
-      const mine = r.owner === this.client.player;
-      for (let i = 0; i < r.rows.length; i += 3) g.rect(r.rows[i + 1], r.rows[i], r.rows[i + 2] - r.rows[i + 1], 1);
-      g.fill({ color: mine ? 0x7a1410 : 0xffd36b, alpha: 0.34 });
-    }
-    f.rings.forEach((r, i) => {
-      let v = this.rings[i];
-      if (!v) { v = { s: new Sprite({ texture: this.art.chain, anchor: 0.5 }), label: this.text(0xffffff) }; this.markLayer.addChild(v.s, v.label); this.rings.push(v); }
-      v.s.visible = v.label.visible = true;
-      v.label.text = `${Math.ceil(r.left)}s`;
-      v.label.tint = r.owner === this.client.player ? 0xff9c88 : 0xffe2a0;
-    });
-    for (let i = f.rings.length; i < this.rings.length; i++) this.rings[i].s.visible = this.rings[i].label.visible = false;
-  }
-
-  /** Bosilgan nuqtadagi armiya (ekran pikselida) */
-  armyAt(x: number, y: number): ArmyView | null {
-    let best: ArmyView | null = null, bd = 1;
-    for (const v of this.hosts.values()) {
-      const sx = (v.x - this.cam.x) * this.cam.z + this.app.screen.width / 2, sy = (v.y - this.cam.y) * this.cam.z + this.app.screen.height / 2 - 12 * this.unit, d = Math.hypot(sx - x, sy - y) / ((v.a.owner === this.client.player ? 24 : 16) * this.unit);
-      if (d < bd) { bd = d; best = v.a; }
-    }
-    return best;
-  }
-
-  private updateArmies(z: number, dt: number): void {
-    const k = 1 - Math.exp(-dt * 6), Z = this.near, px = this.unit / z, g = this.routeLayer.clear(), flip = Math.floor(this.time * 5) % 2, close = Z > 6;
-    for (const v of this.hosts.values()) {
-      const a = v.a, mine = a.owner === this.client.player, on = a.id === this.selected, moving = Math.hypot(a.x - v.x, a.y - v.y) > 0.05;
-      v.x += (a.x - v.x) * k;
-      v.y += (a.y - v.y) * k;
-      const s = (Z < 2.4 ? 0.85 : 1.1) * px;
-      v.flag.scale.set(s);
-      v.flag.anchor.set(a.ship ? 0.5 : 0.16, a.ship ? 0.8 : 0.97);
-      // Shahar ustida turgan armiya pastroq va o'ngroqqa suriladi: shahar nomi ochiq qolsin
-      const town = !a.ship && !close && a.order === 'hold' && this.client.cities.some((c) => Math.abs((c.cell % this.w) - v.x) < 3 && Math.abs(Math.floor(c.cell / this.w) - v.y) < 3), ox = town ? 11 * px : 0, oy = town ? 30 * px : 0;
-      v.flag.position.set(v.x + ox, v.y + oy);
-      // Yaqindan polklar bayroq oldida ikki qator bo'lib turadi
-      const q = Math.max(1.35 / 18, 1.35 * px), step = 15 * q;
-      v.box.visible = close;
-      v.men.forEach((m, i) => {
-        const row = i % 2, col = Math.floor(i / 2), n = Math.ceil(v.men.length / 2);
-        m.texture = this.art.trooper(this.client.shade(a.owner), a.polks[i]?.t ?? 'spear')[moving || a.fresh ? (flip + i) % 2 : 0];
-        m.position.set(v.x + (col - (n - 1) / 2) * step + row * step * 0.4, v.y + (15 + row * 11) * q - (moving && (flip + i) % 2 ? 1 * q : 0));
-        m.scale.set(v.face * q, q);
-      });
-      v.count.position.set(v.x + ox + (town ? 8 * px : 0), v.y + oy + (close && v.men.length ? (v.men.length > 1 ? 29 : 18) * q + 9 * px : 8 * px));
-      v.count.scale.set((12.5 / LABEL) * px);
-      v.name.visible = mine && (Z > 5 || on) && v.name.text !== '';
-      v.name.position.set(v.count.x, v.count.y + 12.5 * px);
-      v.name.scale.set((11 / LABEL) * px);
-      v.fight.visible = a.fresh && a.foe !== 0;
-      v.fight.position.set(v.x + 13 * px, v.y - (37 + 2 * Math.sin(this.time * 8)) * px);
-      v.fight.scale.set(px);
-      if (a.route && a.route.length > 1) {
-        // Yo'l: uzuq chiziq va uchida mil
-        const p = bend([{ x: v.x, y: v.y }, ...a.route.slice(1).map((c) => ({ x: (c % this.w) + 0.5, y: Math.floor(c / this.w) + 0.5 }))]), color = mine ? (a.order === 'home' ? 0xd9d2bf : 0xffe39a) : 0xff6a50, dash = 9 * px;
-        for (const [width, tint, alpha] of [[5, 0x1a120a, 0.55], [2.6, color, 1]] as const) {
-          let run = -(this.time * 14 * px) % (dash * 1.7);
-          for (let i = 0; i + 1 < p.length; i++) {
-            const dx = p[i + 1].x - p[i].x, dy = p[i + 1].y - p[i].y, L = Math.hypot(dx, dy) || 1e-6;
-            for (; run < L; run += dash * 1.7) { const t0 = Math.max(0, run) / L, t1 = Math.min(L, run + dash) / L; if (t1 > t0) g.moveTo(p[i].x + dx * t0, p[i].y + dy * t0).lineTo(p[i].x + dx * t1, p[i].y + dy * t1); }
-            run -= L;
-          }
-          g.stroke({ width: width * px, color: tint, alpha, cap: 'round' });
-        }
-        const e = p[p.length - 1], b = p[Math.max(0, p.length - 4)], t = Math.atan2(e.y - b.y, e.x - b.x), r = 9 * px;
-        g.poly([e.x + Math.cos(t) * r, e.y + Math.sin(t) * r, e.x + Math.cos(t + 2.4) * r, e.y + Math.sin(t + 2.4) * r, e.x + Math.cos(t - 2.4) * r, e.y + Math.sin(t - 2.4) * r]).fill(color).stroke({ width: 1.4 * px, color: 0x1a120a });
-      }
-      if (on) {
-        g.circle(v.x, v.y, 12).fill({ color: 0xffe39a, alpha: 0.1 }).circle(v.x, v.y, 12).stroke({ width: 1.8 * px, color: 0xffe39a, alpha: 0.9 });
-      }
-    }
-    for (const r of this.rings) if (r.s.visible) {
-      r.s.scale.set((1.05 + 0.08 * Math.sin(this.time * 5)) * px);
-      // Bo'lak ichidagi armiya bayrog'ini to'smasin: zanjir chaproqda turadi
-      const c = this.rings.indexOf(r), at = this.client.frame?.rings[c]?.cell ?? 0;
-      r.s.position.set((at % this.w) + 0.5 - 24 * px, Math.floor(at / this.w) + 0.5 - 14 * px);
-      r.label.position.set(r.s.x, r.s.y + 17 * px);
-      r.label.scale.set((12 / LABEL) * px);
-    }
   }
 
   private setTraders(list: TraderView[]): void {
@@ -802,7 +676,6 @@ export class MapView {
     if (!this.client.nations.length) return;
     this.updateCities(z);
     this.updateUnits(z, dt);
-    this.updateArmies(z, dt);
     this.updateNames(z, dt);
     this.updateFx(z, dt);
   }
