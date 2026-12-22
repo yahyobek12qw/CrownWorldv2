@@ -6,9 +6,9 @@ export const TICK = 0.1; // bitta hisob qadami, o'yin soniyasida
 
 export type SizeId = 'S' | 'M' | 'L';
 export const SIZES: Record<SizeId, { w: number; h: number; realms: number; minors: number }> = {
-  S: { w: 640, h: 400, realms: 12, minors: 60 },
-  M: { w: 960, h: 600, realms: 20, minors: 100 },
-  L: { w: 1344, h: 840, realms: 30, minors: 140 },
+  S: { w: 640, h: 400, realms: 12, minors: 30 },
+  M: { w: 960, h: 600, realms: 20, minors: 48 },
+  L: { w: 1344, h: 840, realms: 30, minors: 80 },
 };
 
 export const WORLD_TYPES = ['continent', 'twin', 'archipelago', 'innersea', 'ring', 'valley'] as const;
@@ -34,16 +34,46 @@ export const CITY = {
   prices: [750, 1500, 3000, 4500, 6000],
   priceStep: 1500,
   gap: 14, // shaharlar orasidagi eng kam masofa
-  growEvery: 100, // soniya
-  maxLevel: 4,
-  cap: [0, 0, 3000, 6000, 10000],
+  start: 1000, // yangi shahar aholisi
+  capital: 2000,
+  growth: 0.0085, // soniyasiga
+  levels: [0, 3000, 8000, 16000], // qishloq, shaharcha, shahar, buyuk shahar
+  share: 0.55, // davlat aholisining ko'pi bilan shuncha qismi shaharda yashaydi
+  toCap: 0.55, // shahar aholisining shuncha qismi davlat sig'imiga qo'shiladi
+  sack: 0.55, // bosib olingan shaharda qoladigan aholi
+  ruinBelow: 3500, // shundan kam qolsa, shahar xarobaga aylanadi
+  rebuild: 600,
+  hold: 90, // qamalga chidam: asosiy + aholidan ulush
+  holdPop: 0.04,
+  holdWalls: 3,
+};
+
+export const BUILDINGS = ['port', 'market', 'walls', 'bridge'] as const;
+export type Building = (typeof BUILDINGS)[number];
+export const BUILD: Record<Building, { price: number; time: number; pop: number }> = {
+  port: { price: 1500, time: 60, pop: 0 },
+  market: { price: 1000, time: 45, pop: 0 },
+  walls: { price: 2500, time: 80, pop: 10000 },
+  bridge: { price: 1200, time: 50, pop: 0 },
+};
+
+export const TRADE = {
+  reach: 130, // karvon boradigan eng uzoq shahar
+  caravan: 1.3, // katak / soniya
+  ship: 3,
+  base: 30,
+  perCell: 0.8,
+  perPop: 0.0015,
+  guest: 0.4, // boradigan shahar egasining ulushi
+  rest: 5,
 };
 
 export const WAR = {
-  attrition: 0.085, // egallangan har katakda mahalliy zichlikning shuncha qismi yo'qoladi
+  attrition: 0.085, // to'qnashuvda bir katakdagi zichlikning shuncha qismi yo'qoladi
   minFront: 12,
-  emptyDelay: 0.85, // bo'sh tekis katakni egallash vaqti, soniya
-  enemyDelay: 1.7,
+  emptyCost: 0.5,
+  emptyDelay: 0.62, // bo'sh tekis katakni egallash vaqti, soniya
+  enemyDelay: 1.5,
   militia: 0.035, // qo'shini yo'q yerda ham aholining shuncha qismi himoyaga chiqadi
   retreatTime: 4,
   truce: 60,
@@ -52,6 +82,9 @@ export const WAR = {
   boatSpeed: 5,
   maxBoats: 3,
 };
+
+/** Bo'ysundirish shartlari */
+export const VASSAL = { tribute: 0.3, service: 0.05, max: 5 };
 
 /** Terrain: suv, o'tloq, o'rmon, dasht, cho'l, botqoq, tog', qor, daryo */
 export const T = { SEA: 0, GRASS: 1, FOREST: 2, STEPPE: 3, DESERT: 4, SWAMP: 5, MOUNTAIN: 6, SNOW: 7, RIVER: 8 } as const;
@@ -62,9 +95,10 @@ export const FERTILITY = [0, 1.25, 0.8, 0.95, 0.35, 0.55, 0.4, 0.2, 1];
 export const TIERS = [0, 0.02, 0.06, 0.15];
 export const WIN_SHARE = 0.6;
 
+/** gang: o'yinchi shuncha urushda bo'lsa, boshqa davlat unga yangi urush ochmaydi */
 export const DIFFICULTY = [
-  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300 },
-  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180 },
-  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90 },
-  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45 },
+  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300, gang: 1 },
+  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180, gang: 1 },
+  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90, gang: 2 },
+  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45, gang: 3 },
 ];

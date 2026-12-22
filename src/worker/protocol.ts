@@ -1,12 +1,14 @@
 import type { SizeId, WorldType } from '../config';
 import type { Label } from '../sim/labels';
-import type { City, Command, Offer, SimEvent, SimOptions, SimState } from '../sim/sim';
+import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
+import type { CityView } from '../sim/trade';
 
 export type ToWorker =
   | { m: 'generate'; seed: string; size: SizeId; type: WorldType | 'random' }
   | { m: 'new'; opt: SimOptions }
   | { m: 'load'; state: SimState }
   | { m: 'cmd'; c: Command }
+  | { m: 'look'; nation: number; cell: number; city: number }
   | { m: 'speed'; v: number }
   | { m: 'save'; slot: string }
   | { m: 'stop' };
@@ -18,18 +20,26 @@ export interface WorldMsg {
 export interface NationInfo { id: number; name: string; color: number; minor: boolean }
 export interface NationLive {
   id: number; alive: boolean; cells: number; pop: number; cap: number; ready: number; away: number;
-  gold: number; income: number; growth: number;
+  gold: number; income: number; growth: number; lord: number;
 }
 export interface AttackView {
   id: number; from: number; to: number; troops: number; home: boolean; killed: number; lost: number; pts: number[]; n: number;
+  x: number; y: number; tx: number; ty: number;
 }
-export interface BoatView { id: number; from: number; troops: number; x: number; y: number; tx: number; ty: number; back: boolean }
+export interface BoatView { id: number; from: number; troops: number; x: number; y: number; tx: number; ty: number; back: boolean; left: number; route: number[] | null }
+export interface TraderView { id: number; owner: number; x: number; y: number; dx: number; sea: boolean }
+export interface RoadView { path: number[]; sea: boolean; mine: boolean }
+export interface NationLook {
+  id: number; border: boolean; fleet: NoteCode | null; vassals: number; grudge: boolean;
+  block: Record<OfferKind, ReturnType<Sim['askBlock']>>; wait: Record<OfferKind, number>;
+}
 export interface WarView { foe: number; mine: number; theirs: number; lostMine: number; lostTheirs: number; land: number }
 export interface Frame {
   m: 'frame'; time: number; speed: number; cells: Int32Array; owners: Uint8Array;
   nations: NationLive[]; attacks: AttackView[]; boats: BoatView[]; cities: City[] | null; events: SimEvent[];
   offers: (Offer & { left: number })[]; pacts: { with: number; left: number }[]; wars: WarView[]; labels: Label[] | null;
   cityPrice: number; started: boolean; over: boolean;
+  past: PastWar[]; traders: TraderView[]; roads: RoadView[] | null; look: NationLook | null; city: CityView | null;
 }
 export type FromWorker =
   | WorldMsg

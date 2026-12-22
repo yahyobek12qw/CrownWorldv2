@@ -1,5 +1,5 @@
-import type { NoteCode } from '../sim/sim';
-import type { SizeId, WorldType } from '../config';
+import type { NoteCode, OfferKind } from '../sim/sim';
+import type { Building, SizeId, WorldType } from '../config';
 
 export const TIER = ['Beklik', 'Xonlik', 'Saltanat', 'Imperiya'];
 export const WORLD: Record<WorldType | 'random', string> = {
@@ -19,7 +19,25 @@ export const NOTE: Record<NoteCode, string> = {
   cityNear: 'Boshqa shaharga juda yaqin.',
   cityLand: "Shahar o'z yeringizdagi tekis joyga quriladi.",
   taken: "Bu yer band. Bo'sh joyni tanlang.",
-  sailing: "Askarlar kemada yo'lga chiqdi.",
+  noCoast: "Dengizga chiqish yo'li yo'q.",
+  cityBusy: "Bu bino hozir qurilmaydi.",
+  vassals: "Bo'ysungan davlatlar soni to'lgan.",
+};
+export const BUILD_TEXT: Record<Building, [string, string]> = {
+  port: ['Port', "Dengiz orqali savdo: bitta savdo kemasi qatnaydi"],
+  market: ['Bozor', "Yo'lda yana bitta karvon, shahar kattaroq bo'ladi"],
+  walls: ['Devor', 'Qamalga uch baravar uzoqroq chidaydi'],
+  bridge: ["Ko'prik", "Daryo ortida ham odam yashaydi: shahar 30% kattaroq bo'ladi"],
+};
+export const BLOCK_TEXT = { small: 'Aholi kam', noSea: 'Dengiz uzoq', noRiver: "Daryo yo'q", has: 'Qurilgan' };
+export const OFFER_TEXT: Record<OfferKind, [string, string]> = {
+  peace: ['Sulh', "Urush tugaydi, har kim o'z yerida qoladi."],
+  pact: ['Hujum qilmaslik', 'Ikkala davlat 3 daqiqa hujum qilmaydi.'],
+  submit: ["Bo'ysunish", "U sizga bo'ysunadi: oltinining 30% i va askarining bir qismi sizniki, urushlari siznikiga ergashadi."],
+  demand: ["Bo'ysunish talabi", "Siz unga bo'ysunasiz: oltiningizning 30% ini berasiz, u sizni himoya qiladi. Keyin mustaqillik e'lon qilish mumkin."],
+};
+export const ASK_BLOCK = {
+  war: 'Avval urushni tugating', peace: "Urush yo'q", pact: 'Shartnoma kuchda', minor: 'Beklik bilan tuzilmaydi', lord: "Tomonlardan biri boshqaga bo'ysungan", full: "Ko'pi bilan 5 ta davlat",
 };
 export const HELP: [string, string][] = [
   ['Hujum', "Bo'sh yer yoki dushman yerini bosing. Askar chegara bo'ylab siljib, katak-katak oladi."],
@@ -27,7 +45,10 @@ export const HELP: [string, string][] = [
   ["Yana kuch qo'shish", "O'sha yerni yana bosing. Front oxirgi bosilgan tomonga tezroq suriladi."],
   ['Dengiz orqali', "Orol yoki narigi qirg'oqni bossangiz, askar kemada boradi."],
   ['Davlat oynasi', "Tinch davlatni bosing yoki istalgan davlatni o'ng tugma bilan bosing (telefonda bosib turing)."],
-  ['Shahar', "Pastdagi uy tugmasini, keyin o'z yeringizni bosing. Shahar aholi sig'imi va oltin beradi."],
+  ['Shahar', "Pastdagi uy tugmasini, keyin o'z yeringizni bosing. Shahar aholi sig'imi va oltin beradi. Shaharni bossangiz, bozor, port, devor qurish oynasi ochiladi."],
+  ['Savdo', "Karvon va savdo kemalari shaharlar orasida o'zi yuradi, qaytganda oltin olib keladi. Urushda ular to'xtaydi."],
+  ['Qamal', "Shahar devori yiqilguncha olinmaydi. Kichik shahar bosib olinsa, xarobaga aylanadi: uni tiklash mumkin."],
+  ["Bo'ysundirish", "Kuchsiz davlatdan bo'ysunishni talab qiling: yerini olmasdan oltin va askar olasiz. Uning yeri g'alabaga ham hisoblanadi."],
   ['Yer turi', "O'rmon, botqoq, tog' va daryodan o'tish qimmatroq. Shahar atrofi kuchli himoyalangan."],
   ['Xarita', "Sudrab suring, g'ildirak bilan yaqinlashtiring. WASD ham ishlaydi. Bo'sh joy tugmasi: pauza."],
 ];

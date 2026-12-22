@@ -1,8 +1,9 @@
-import { TICK } from '../config';
+import { TICK, WAR } from '../config';
 import { placeLabels } from '../sim/labels';
-import { Sim } from '../sim/sim';
+import { Sim, type OfferKind } from '../sim/sim';
+import { cityView } from '../sim/trade';
 import { generateWorld, type World } from '../sim/worldgen';
-import type { AttackView, Frame, FromWorker, ToWorker } from './protocol';
+import type { AttackView, Frame, FromWorker, NationLook, ToWorker } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
 const send = (m: FromWorker, move: Transferable[] = []) => self.postMessage(m, move);
@@ -14,6 +15,9 @@ let debt = 0;
 let last = performance.now();
 let citySig = '';
 let labelAt = 0;
+let roadSig = '';
+let look = { nation: 0, cell: -1, city: -1 };
+let fleet: { at: number; block: NationLook['fleet'] } = { at: -99, block: null };
 
 function make(seed: string, size: World['size'], type: World['type'] | 'random'): World {
   if (!world || world.seed !== seed || world.size !== size || (type !== 'random' && world.type !== type)) world = generateWorld(seed, size, type);
@@ -27,6 +31,8 @@ function sendWorld(w: World): void {
 function begin(s: Sim): void {
   sim = s;
   citySig = '';
+  roadSig = '';
+  look = { nation: 0, cell: -1, city: -1 };
   labelAt = 0;
   debt = 0;
   s.dirty.length = 0;
@@ -57,6 +63,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
         break;
       }
       case 'cmd': if (sim) { sim.command(q.c); frame(sim); } break;
+      case 'look': look = q; fleet.at = -99; if (sim) frame(sim); break;
       case 'speed': speed = q.v; if (sim) frame(sim); break;
       case 'save': if (sim) send({ m: 'saved', slot: q.slot, state: sim.s }); break;
       case 'stop': sim = null; break;
@@ -66,11 +73,31 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   }
 };
 
-/** Front bo'ylab bir tekis namuna: ekranda askarlar shu nuqtalarda turadi */
-function frontPoints(a: { front: { v: number[] } }): number[] {
-  const v = a.front.v, max = 36, step = Math.max(1, v.length / max), out: number[] = [];
-  for (let i = 0; i < v.length && out.length < max; i += step) out.push(v[Math.floor(i)]);
+/** Askarlar hujum boshi atrofida to'planib turadi: frontning shu nuqtaga eng yaqin kataklari */
+function frontPoints(a: { front: { v: number[] }; hx: number; hy: number }, w: number): number[] {
+  const v = a.front.v;
+  if (v.length <= 32) return v.slice();
+  const d = v.map((c) => ({ c, d: ((c % w) - a.hx) ** 2 + (((c / w) | 0) - a.hy) ** 2 })).sort((p, q) => p.d - q.d);
+  const out: number[] = [];
+  for (let i = 0; i < d.length && out.length < 32; i += i < 40 ? 2 : 3) out.push(d[i].c);
   return out;
+}
+
+function lookAt(s: Sim, id: number): NationLook | null {
+  const st = s.s, me = st.player, n = st.nations[id];
+  if (!n?.alive || !st.nations[me].alive) return null;
+  if (s.time - fleet.at > 3 || s.time < fleet.at) fleet = { at: s.time, block: s.fleetBlock(st.nations[me], look.cell) };
+  const kinds: OfferKind[] = ['peace', 'pact', 'submit', 'demand'];
+  const all = <X>(f: (k: OfferKind) => X) => Object.fromEntries(kinds.map((k) => [k, f(k)])) as Record<OfferKind, X>;
+  return {
+    id, border: s.border[me * (st.nations.length + 1) + id] > 0, fleet: fleet.block, vassals: s.vassals(id).length,
+    grudge: s.time - (st.grudge[s.pair(me, id)] ?? -999) < 300, block: all((k) => s.askBlock(me, id, k)), wait: all((k) => s.askWait(me, id, k)),
+  };
+}
+
+/** Uzun yo'lni siyraklashtiradi, boshi va oxiri qoladi */
+function thin(p: number[], step = 4): number[] {
+  return p.filter((_, i) => i % step === 0 || i === p.length - 1);
 }
 
 function frame(s: Sim): void {
@@ -80,22 +107,25 @@ function frame(s: Sim): void {
   const owners = new Uint8Array(cells.length);
   for (let i = 0; i < cells.length; i++) owners[i] = st.owner[cells[i]];
   s.countAway();
-  const sig = st.cities.map((c) => c.owner * 10 + c.level).join();
+  const sig = st.cities.map((c) => c.owner * 10 + c.level + (c.ruin ? 5 : 0) + (s.time - c.hit < 6 ? 0.5 : 0)).join();
   let labels: Frame['labels'] = null;
   if (performance.now() > labelAt) { labelAt = performance.now() + 900; labels = placeLabels(s); }
+  const roads = `${st.roads.length}|${st.traders.filter((t) => t.sea && t.owner === me).map((t) => t.road).join()}|${sig}`;
   const attacks: AttackView[] = st.attacks.map((a) => ({
-    id: a.id, from: a.from, to: a.to, troops: a.troops, home: a.home > 0, killed: a.killed, lost: a.lost, pts: frontPoints(a), n: a.front.v.length,
+    id: a.id, from: a.from, to: a.to, troops: a.troops, home: a.home > 0, killed: a.killed, lost: a.lost, pts: frontPoints(a, s.w), n: a.front.v.length,
+    x: a.hx, y: a.hy, tx: a.tx, ty: a.ty,
   }));
   const msg: Frame = {
     m: 'frame', time: s.time, speed, cells, owners, attacks, labels,
     nations: st.nations.map((n) => ({
-      id: n.id, alive: n.alive, cells: n.cells, pop: n.pop, cap: n.cap, ready: n.ready, away: s.away[n.id], gold: n.gold, income: n.income, growth: n.growth,
+      id: n.id, alive: n.alive, cells: n.cells, pop: n.pop, cap: n.cap, ready: n.ready, away: s.away[n.id], gold: n.gold, income: n.income, growth: n.growth, lord: n.lord,
     })),
     boats: st.boats.map((b) => {
       const c = b.path[Math.min(b.path.length - 1, Math.floor(b.pos))], t = b.path[Math.min(b.path.length - 1, Math.floor(b.pos) + 6)];
-      return { id: b.id, from: b.from, troops: b.troops, x: c % s.w, y: (c / s.w) | 0, tx: t % s.w, ty: (t / s.w) | 0, back: b.back };
+      return { id: b.id, from: b.from, troops: b.troops, x: c % s.w, y: (c / s.w) | 0, tx: t % s.w, ty: (t / s.w) | 0, back: b.back, left: (b.path.length - b.pos) / WAR.boatSpeed,
+        route: b.from === me && !b.back ? thin(b.path.slice(Math.floor(b.pos))) : null };
     }),
-    cities: sig === citySig ? null : st.cities,
+    cities: sig === citySig && !labels ? null : st.cities,
     events: s.events,
     offers: st.offers.map((o) => ({ ...o, left: o.until - s.time })),
     pacts: st.pacts.filter((p) => p.a === me || p.b === me).map((p) => ({ with: p.a === me ? p.b : p.a, left: p.until - s.time })),
@@ -107,9 +137,20 @@ function frame(s: Sim): void {
         land: w.a === me ? w.landA : -w.landA,
       };
     }),
+    past: st.past,
+    traders: st.traders.map((t) => {
+      const p = st.roads[t.road].path, home = st.roads[t.road].a === t.from, k = Math.max(0, Math.min(p.length - 1, home ? t.pos : p.length - 1 - t.pos));
+      const i = Math.floor(k), j = Math.min(p.length - 1, i + 1), q = k - i, ax = p[i] % s.w, ay = (p[i] / s.w) | 0, bx = p[j] % s.w, by = (p[j] / s.w) | 0;
+      const f = p[Math.min(p.length - 1, i + 4)] % s.w - ax;
+      return { id: t.id, owner: t.owner, x: ax + (bx - ax) * q, y: ay + (by - ay) * q, dx: home === t.back ? -f : f, sea: t.sea };
+    }),
+    roads: roads === roadSig ? null : st.roads.map((r, i) => ({ sea: r.sea, path: thin(r.path, r.sea ? 6 : 2), mine: r.sea && st.traders.some((t) => t.road === i && t.owner === me) })),
+    look: look.nation ? lookAt(s, look.nation) : null,
+    city: look.city >= 0 ? (() => { const c = st.cities.find((q) => q.cell === look.city && q.owner === me); return c ? cityView(s, c) : null; })() : null,
     cityPrice: s.cityPrice(st.nations[me]), started: st.nations[me].alive || st.over, over: st.over,
   };
   citySig = sig;
+  roadSig = roads;
   s.events = [];
   send(msg, [cells.buffer, owners.buffer]);
 }

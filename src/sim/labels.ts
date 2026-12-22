@@ -1,6 +1,6 @@
 import type { Sim } from './sim';
 
-export interface Label { n: number; x: number; y: number; angle: number; len: number; thick: number }
+export interface Label { n: number; x: number; y: number; angle: number; len: number; thick: number; bow: number }
 
 const K = 4; // hisob 4 marta kichraytirilgan to'rda
 const DIRS = Array.from({ length: 12 }, (_, i) => {
@@ -73,7 +73,23 @@ export function placeLabels(sim: Sim): Label[] {
         my = cy + (q.dy * (a - b)) / 2;
       }
     }
-    out.push({ n: n.id, x: mx * K + 2, y: my * K + 2, angle: ang, len: len * K, thick: d[i] * 2 * K });
+    // Yerning egilishi: uchlardagi o'rta nuqta markazdagidan qancha chetda
+    const dx = Math.cos(ang), dy = Math.sin(ang), half = len * 0.36;
+    const mid = (t: number) => {
+      const x = mx + dx * t, y = my + dy * t;
+      const side = (k: number) => {
+        let j = 0;
+        for (; j < 40; j++) {
+          const X = Math.round(x - dy * j * k), Y = Math.round(y + dx * j * k);
+          if (X < 0 || Y < 0 || X >= W || Y >= H || g[Y * W + X] !== n.id) break;
+        }
+        return j;
+      };
+      const a = side(1), b = side(-1);
+      return a + b ? (a - b) / 2 : 0;
+    };
+    const m0 = mid(0), bow = Math.max(-len * 0.16, Math.min(len * 0.16, ((mid(-half) + mid(half)) / 2 - m0) * 0.8));
+    out.push({ n: n.id, bow: bow * K, x: mx * K + 2, y: my * K + 2, angle: ang, len: len * K, thick: d[i] * 2 * K });
   }
   return out;
 }

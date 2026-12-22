@@ -1,9 +1,11 @@
 import {
-  CITY, DIFFICULTY, FERTILITY, GOLD, POP, SIZES, T, TERRAIN_COST, TICK, WAR, WIN_SHARE,
-  type SizeId, type WorldType,
+  CITY, DIFFICULTY, FERTILITY, GOLD, POP, SIZES, T, TERRAIN_COST, TICK, VASSAL, WAR, WIN_SHARE,
+  type Building, type SizeId, type WorldType,
 } from '../config';
 import { think } from './ai';
 import { newHeap, pop, push, type Heap } from './heap';
+import { absorbPockets } from './pockets';
+import { build, growCities, stepTrade, type Road, type Trader } from './trade';
 import { minorName, realmName, townName } from './names';
 import { hashSeed, Rng } from './rng';
 import type { World } from './worldgen';
@@ -33,6 +35,8 @@ export interface Nation {
   lastWar: number;
   /** mayda beklik bo'sh yerga shu chegaragacha kengayadi */
   want: number;
+  /** kimga bo'ysunadi (0 = mustaqil) */
+  lord: number;
   x0: number; y0: number; x1: number; y1: number;
 }
 
@@ -48,6 +52,10 @@ export interface Attack {
   front: Heap;
   tx: number; // o'yinchi bosgan nuqta: front shu tomonga tezroq siljiydi
   ty: number;
+  /** hujumning eng qizigan joyi: askarlar shu yerda to'planib ko'rinadi */
+  hx: number;
+  hy: number;
+  river: boolean;
   /** 0 = hujumda, > 0 = shu vaqtda uyga yetib boradi */
   home: number;
 }
@@ -62,26 +70,53 @@ export interface Boat {
   back: boolean;
 }
 
-export interface City { cell: number; owner: number; name: string; level: number; grow: number; capital: boolean }
-export interface War { a: number; b: number; since: number; last: number; lostA: number; lostB: number; landA: number }
-export interface Offer { id: number; from: number; kind: 'peace' | 'pact'; until: number }
+export interface City {
+  cell: number; owner: number; name: string; level: number; capital: boolean;
+  pop: number;
+  /** shu yerda ko'pi bilan qancha odam yashay oladi */
+  room: number;
+  /** qamalga chidami, askar hisobida */
+  hold: number;
+  /** oxirgi marta hujumga uchragan vaqti */
+  hit: number;
+  ruin: boolean;
+  /** bino -> qurilishi tugaydigan vaqt */
+  b: Partial<Record<Building, number>>;
+  /** dengiz va daryo yaqinidagi katak, -1 = yo'q */
+  sea: number;
+  river: number;
+  next: number;
+}
+export interface War { a: number; b: number; since: number; last: number; lostA: number; lostB: number; landA: number; minor: boolean }
+export type OfferKind = 'peace' | 'pact' | 'submit' | 'demand';
+export interface Offer { id: number; from: number; kind: OfferKind; until: number }
+export interface PastWar { foe: number; lostMine: number; lostTheirs: number; land: number; until: number }
 
 export type SimEvent =
   | { k: 'war'; a: number; b: number }
   | { k: 'peace'; a: number; b: number }
   | { k: 'pact'; a: number; b: number }
-  | { k: 'refused'; a: number; kind: 'peace' | 'pact' }
+  | { k: 'pactEnd'; a: number; b: number }
+  | { k: 'vassal'; v: number; lord: number }
+  | { k: 'free'; v: number; lord: number }
+  | { k: 'refused'; a: number; kind: OfferKind }
   | { k: 'dead'; n: number; by: number }
   | { k: 'attacked'; by: number }
   | { k: 'city'; cell: number; owner: number }
-  | { k: 'cityTaken'; cell: number; by: number; from: number }
+  | { k: 'cityTaken'; cell: number; by: number; from: number; ruin: boolean; loot: number }
+  | { k: 'built'; cell: number; what: Building }
+  | { k: 'trade'; cell: number; gold: number }
+  | { k: 'pocket'; n: number }
+  | { k: 'river'; from: number; to: number; cell: number }
+  | { k: 'beach'; by: number; cell: number }
+  | { k: 'sail'; sec: number }
   | { k: 'battle'; cell: number; killed: number; lost: number; from: number; to: number }
   | { k: 'spent'; to: number }
   | { k: 'landed'; to: number }
   | { k: 'end'; win: boolean; by: number }
   | { k: 'note'; code: NoteCode };
 export type NoteCode =
-  | 'sea' | 'own' | 'pact' | 'noTroops' | 'noWay' | 'boats' | 'poor' | 'cityNear' | 'cityLand' | 'taken' | 'sailing';
+  | 'sea' | 'own' | 'pact' | 'noTroops' | 'noWay' | 'boats' | 'poor' | 'cityNear' | 'cityLand' | 'taken' | 'noCoast' | 'cityBusy' | 'vassals';
 
 export interface SimOptions {
   seed: string; size: SizeId; type: WorldType | 'random'; difficulty: number; name: string; color: number;
@@ -101,6 +136,11 @@ export interface SimState {
   pacts: { a: number; b: number; until: number }[];
   offers: Offer[];
   asked: Record<string, number>;
+  /** oxirgi urush vaqti: juftlik -> vaqt */
+  grudge: Record<number, number>;
+  past: PastWar[];
+  roads: Road[];
+  traders: Trader[];
   nextId: number;
   player: number;
   over: boolean;
@@ -110,8 +150,11 @@ export type Command =
   | { t: 'start'; cell: number }
   | { t: 'attack'; cell: number; share: number }
   | { t: 'retreat'; id: number }
-  | { t: 'peace'; to: number }
-  | { t: 'pact'; to: number }
+  | { t: 'fleet'; cell: number; share: number }
+  | { t: 'ask'; to: number; kind: OfferKind }
+  | { t: 'break'; to: number }
+  | { t: 'build'; cell: number; what: Building }
+  | { t: 'rebuild'; cell: number }
   | { t: 'answer'; id: number; yes: boolean }
   | { t: 'city'; cell: number };
 
@@ -127,6 +170,8 @@ export class Sim {
   /** border[a * N + b]: a va b orasidagi chegara uzunligi. Har 2 soniyada yangilanadi. */
   border: Int32Array;
   private fort: Uint8Array;
+  /** shahar o'zagidagi katak -> shahar */
+  private core = new Map<number, City>();
   private inFront = new Map<number, Set<number>>();
   private warMap = new Map<number, War>();
   private names = new Set<string>();
@@ -137,17 +182,18 @@ export class Sim {
     this.terrain = world.terrain;
     this.fort = new Uint8Array(world.w * world.h);
     if (saved) {
-      this.s = saved;
+      this.s = upgrade(saved);
       this.rng = new Rng(saved.rng);
       for (const n of saved.nations) this.names.add(n.name);
-      for (const c of saved.cities) { this.names.add(c.name); this.markFort(c.cell); }
+      for (const c of saved.cities) if (!c.next) this.survey(c);
+      for (const c of saved.cities) { this.names.add(c.name); if (!c.ruin) this.markFort(c); }
       for (const a of saved.attacks) this.inFront.set(a.id, new Set(a.front.v));
       for (const w of saved.wars) this.warMap.set(this.pair(w.a, w.b), w);
     } else {
       this.rng = new Rng(hashSeed(opt.seed + '|sim'));
       this.s = {
         opt, tick: 0, rng: this.rng.s, owner: new Uint8Array(world.w * world.h), nations: [], attacks: [], boats: [],
-        cities: [], wars: [], pacts: [], offers: [], asked: {}, nextId: 1, player: 0, over: false,
+        cities: [], wars: [], pacts: [], offers: [], asked: {}, grudge: {}, past: [], roads: [], traders: [], nextId: 1, player: 0, over: false,
       };
       this.setup();
     }
@@ -179,7 +225,7 @@ export class Sim {
       s.nations.push(n);
       this.settle(n, cell, 7);
     });
-    const fair = world.land / (world.minorStarts.length + world.realmStarts.length * 3);
+    const fair = world.land / (world.minorStarts.length + world.realmStarts.length * 1.5);
     for (const cell of world.minorStarts) {
       const n = this.nation(s.nations.length, minorName(rng, this.names), 0xd9c79a, true);
       n.want = fair * rng.range(0.6, 1.5);
@@ -193,7 +239,7 @@ export class Sim {
     return {
       id, name, color, minor, human: false, alive: true, cells: 0, fert: 0, pop: POP.start, cap: POP.capBase,
       ready: POP.start * POP.armyShare, gold: GOLD.start, income: 0, growth: 0, capital: -1, cityCap: 0, founded: 0,
-      bold: 0, nextThink: this.rng.range(0, 4), lastWar: 0, want: 0, x0: this.w, y0: this.h, x1: 0, y1: 0,
+      bold: 0, nextThink: this.rng.range(0, 4), lastWar: 0, want: 0, lord: 0, x0: this.w, y0: this.h, x1: 0, y1: 0,
     };
   }
 
@@ -211,19 +257,40 @@ export class Sim {
   }
 
   private addCity(cell: number, n: Nation, capital: boolean): void {
-    this.s.cities.push({
-      cell, owner: n.id, name: townName(this.rng, this.names), level: 1, grow: this.time + CITY.growEvery, capital,
-    });
-    this.markFort(cell);
+    const c: City = {
+      cell, owner: n.id, name: townName(this.rng, this.names), level: 1, capital, pop: capital ? CITY.capital : CITY.start,
+      room: 0, hold: 0, hit: -99, ruin: false, b: {}, sea: -1, river: -1, next: this.time + this.rng.range(4, 14),
+    };
+    this.survey(c);
+    c.hold = holdOf(c, this.time);
+    this.s.cities.push(c);
+    this.markFort(c);
   }
 
-  private markFort(cell: number): void {
-    const cx = cell % this.w, cy = (cell / this.w) | 0;
+  /** Shahar atrofidagi unumdorlik, dengiz va daryoni o'lchaydi */
+  survey(c: City): void {
+    const cx = c.cell % this.w, cy = (c.cell / this.w) | 0, R = 12;
+    let fert = 0, sd = 99, rd = 99;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const x = cx + dx, y = cy + dy, d = dx * dx + dy * dy;
+      if (x < 0 || y < 0 || x >= this.w || y >= this.h || d > R * R) continue;
+      const k = y * this.w + x;
+      fert += FERTILITY[this.terrain[k]];
+      if (d < 50 && d < sd && this.world.sea[k]) { sd = d; c.sea = k; }
+      if (d < 50 && d < rd && this.terrain[k] === T.RIVER) { rd = d; c.river = k; }
+    }
+    c.room = 4500 + fert * 36;
+  }
+
+  private markFort(city: City): void {
+    const cx = city.cell % this.w, cy = (city.cell / this.w) | 0;
     for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
       const x = cx + dx, y = cy + dy, d = dx * dx + dy * dy;
       if (x < 0 || y < 0 || x >= this.w || y >= this.h || d > 26) continue;
       const c = y * this.w + x;
-      this.fort[c] = Math.max(this.fort[c], d <= 4 ? 2 : 1);
+      this.fort[c] = city.ruin ? 0 : d <= 4 ? 2 : 1;
+      if (d > 4) continue;
+      if (city.ruin) this.core.delete(c); else this.core.set(c, city);
     }
   }
 
@@ -254,15 +321,36 @@ export class Sim {
         if (b && !b.back) this.turnBack(b);
         break;
       }
-      case 'peace': if (this.warOf(me.id, c.to)) this.ask(me.id, c.to, 'peace'); break;
-      case 'pact': if (!this.warOf(me.id, c.to)) this.ask(me.id, c.to, 'pact'); break;
+      case 'fleet': {
+        const err = this.sail(me, c.cell, Math.floor(me.ready * Math.min(1, Math.max(0, c.share))));
+        if (err) this.note(err);
+        break;
+      }
+      case 'ask': this.ask(me.id, c.to, c.kind); break;
+      case 'break': if (me.lord === c.to) this.rebel(me); break;
+      case 'build': {
+        const city = s.cities.find((q) => q.cell === c.cell && q.owner === me.id);
+        const err = city ? build(this, city, c.what) : 'cityLand';
+        if (err) this.note(err);
+        break;
+      }
+      case 'rebuild': {
+        const city = s.cities.find((q) => q.cell === c.cell && q.owner === me.id && q.ruin);
+        if (!city) return;
+        if (me.gold < CITY.rebuild) return this.note('poor');
+        me.gold -= CITY.rebuild;
+        Object.assign(city, { ruin: false, pop: CITY.start, level: 1, b: {}, hit: -99, next: this.time + 5 });
+        city.hold = holdOf(city, this.time);
+        this.markFort(city);
+        this.events.push({ k: 'city', cell: city.cell, owner: me.id });
+        break;
+      }
       case 'answer': {
         const o = s.offers.find((q) => q.id === c.id);
         if (!o) return;
         s.offers = s.offers.filter((q) => q !== o);
         if (!c.yes) return;
-        if (o.kind === 'peace') this.makePeace(o.from, me.id);
-        else this.makePact(o.from, me.id, WAR.pact);
+        this.seal(o.from, me.id, o.kind);
         break;
       }
       case 'city': {
@@ -317,12 +405,22 @@ export class Sim {
       this.attack(n.id, to, troops, cell);
       return null;
     }
+    return this.sail(n, cell, troops);
+  }
+
+  /** Dengiz orqali hujum */
+  sail(n: Nation, cell: number, troops: number): NoteCode | null {
+    const s = this.s, to = s.owner[cell];
+    if (!this.terrain[cell]) return 'sea';
+    if (to === n.id) return 'own';
+    if (to && this.pactOf(n.id, to)) return 'pact';
+    if (troops < 10) return 'noTroops';
     if (s.boats.filter((b) => b.from === n.id).length >= WAR.maxBoats) return 'boats';
     const trip = this.searoute(n.id, cell, to);
     if (!trip) return 'noWay';
     n.ready -= troops;
     s.boats.push({ id: s.nextId++, from: n.id, troops, path: trip.path, pos: 0, target: trip.land, back: false });
-    if (n.human) this.note('sailing');
+    if (n.human) this.events.push({ k: 'sail', sec: Math.ceil(trip.path.length / WAR.boatSpeed) });
     return null;
   }
 
@@ -330,7 +428,7 @@ export class Sim {
 
   attack(from: number, to: number, troops: number, cell: number): Attack {
     const s = this.s;
-    if (to && !s.nations[to].minor) this.declare(from, to);
+    if (to) this.declare(from, to);
     let a = s.attacks.find((q) => q.from === from && q.to === to && !q.home);
     if (a) {
       a.troops += troops;
@@ -340,14 +438,25 @@ export class Sim {
     } else {
       a = {
         id: s.nextId++, from, to, troops, sent: troops, killed: 0, lost: 0, taken: 0, front: newHeap(),
-        tx: cell % this.w, ty: (cell / this.w) | 0, home: 0,
+        tx: cell % this.w, ty: (cell / this.w) | 0, hx: -1, hy: 0, river: false, home: 0,
       };
       s.attacks.push(a);
       this.inFront.set(a.id, new Set());
       if (to === s.player) this.events.push({ k: 'attacked', by: from });
     }
     this.scanFront(from, to, a);
+    if (a.hx < 0) this.head(a);
     return a;
+  }
+
+  /** Hujum boshi: bosilgan nuqtaga eng yaqin front katagi */
+  private head(a: Attack): void {
+    let bd = 1e12;
+    a.hx = a.tx; a.hy = a.ty;
+    for (const c of a.front.v) {
+      const x = c % this.w, y = (c / this.w) | 0, d = (x - a.tx) ** 2 + (y - a.ty) ** 2;
+      if (d < bd) { bd = d; a.hx = x; a.hy = y; }
+    }
   }
 
   /** `to` ning `from` ga tegib turgan kataklarini topadi; a berilsa, frontga qo'shadi. */
@@ -378,7 +487,9 @@ export class Sim {
     if (o[c - w] === a.from) around++;
     if (o[c + w] === a.from) around++;
     const dx = x - a.tx, dy = y - a.ty;
-    const bias = 0.55 + Math.min(1.6, Math.sqrt(dx * dx + dy * dy) / 60); // bosilgan tomonga tezroq
+    // Kuch bosilgan joyga to'planadi: urushda bu ancha kuchli seziladi
+    const far = Math.sqrt(dx * dx + dy * dy);
+    const bias = a.to ? 0.5 + Math.min(4, far / 20) : 0.55 + Math.min(1.8, far / 50);
     const base = a.to ? WAR.enemyDelay * this.pressure(a) : WAR.emptyDelay;
     // Uch tomoni o'ralgan katak tez tushadi: front tekis siljiydi
     const wait = (base * TERRAIN_COST[this.terrain[c]] * bias * this.rng.range(0.6, 1.4)) / (0.5 + around * 0.5);
@@ -423,13 +534,27 @@ export class Sim {
         if (o[c] !== a.to) continue;
         if (o[c - 1] !== a.from && o[c + 1] !== a.from && o[c - w] !== a.from && o[c + w] !== a.from) continue;
         const terr = TERRAIN_COST[this.terrain[c]];
-        let cost = terr;
+        let cost = WAR.emptyCost * terr;
         if (a.to) {
-          const wall = this.fort[c] === 2 ? 2.5 : this.fort[c] === 1 ? 1.5 : 1;
-          const d = D / F;
-          cost = 0.8 * terr + WAR.attrition * d * terr * wall;
-          const hit = Math.min(WAR.attrition * (a.troops / F) + 0.3, this.garrison(a));
-          this.kill(a, B, hit);
+          const wall = this.fort[c] === 2 ? 2.2 : this.fort[c] === 1 ? 1.4 : 1;
+          const m = a.troops / F, d = D / F;
+          const city = this.core.get(c);
+          if (city && city.owner === a.to) {
+            city.hit = now;
+            if (city.hold > 0) {
+              // Qamal: devor qulamaguncha shahar o'zagi olinmaydi
+              const blow = Math.min(a.troops, 1 + a.troops * 0.0003);
+              city.hold -= blow;
+              this.lose(a, A, blow);
+              if (a.troops < 1) return this.finish(a, false);
+              set.add(c);
+              push(f, now + this.rng.range(0.7, 1.3), c);
+              continue;
+            }
+          }
+          // Yo'qotish ikki tomonda deyarli teng, katta qo'shin faqat biroz yutadi
+          cost = 0.4 * terr + WAR.attrition * terr * wall * Math.pow(d, 0.75) * Math.pow(m, 0.25);
+          this.kill(a, B, Math.min(WAR.attrition * Math.sqrt(m * d) + 0.3, this.garrison(a)));
         }
         if (cost > a.troops) {
           this.lose(a, A, a.troops);
@@ -507,6 +632,12 @@ export class Sim {
       if (w) w.landA += w.a === a.from ? 1 : -1;
     }
     a.taken++;
+    a.hx += ((c % this.w) - a.hx) * 0.06;
+    a.hy += (((c / this.w) | 0) - a.hy) * 0.06;
+    if (a.to && !a.river && this.terrain[c] === T.RIVER) {
+      a.river = true;
+      if (A.human || B.human) this.events.push({ k: 'river', from: a.from, to: a.to, cell: c });
+    }
     this.give(c, a.from);
     if (this.fort[c] === 2) {
       const city = s.cities.find((q) => q.cell === c);
@@ -517,13 +648,22 @@ export class Sim {
   }
 
   private takeCity(city: City, by: number, from: number): void {
+    const A = this.s.nations[by];
     city.owner = by;
-    city.level = Math.max(1, city.level - 1);
-    city.grow = this.time + CITY.growEvery;
-    this.events.push({ k: 'cityTaken', cell: city.cell, by, from });
+    if (!city.ruin) {
+      const loot = Math.round(city.pop * 0.03);
+      A.gold += loot;
+      city.pop *= CITY.sack;
+      city.level = levelOf(city.pop);
+      for (const k of Object.keys(city.b) as Building[]) if (city.b[k]! > this.time || k === 'walls') delete city.b[k];
+      if (city.pop < CITY.ruinBelow) { city.ruin = true; city.pop = 0; city.level = 1; city.b = {}; this.markFort(city); }
+      city.hold = holdOf(city, this.time) * 0.4;
+      city.hit = -99;
+      this.events.push({ k: 'cityTaken', cell: city.cell, by, from, ruin: city.ruin, loot });
+    }
     if (!city.capital) return;
     city.capital = false;
-    const next = this.s.cities.filter((q) => q.owner === from).sort((p, q) => q.level - p.level)[0];
+    const next = this.s.cities.filter((q) => q.owner === from && !q.ruin).sort((p, q) => q.pop - p.pop)[0];
     if (next) { next.capital = true; this.s.nations[from].capital = next.cell; }
   }
 
@@ -543,14 +683,16 @@ export class Sim {
     s.attacks = s.attacks.filter((q) => q.from !== B.id);
     s.boats = s.boats.filter((q) => q.from !== B.id);
     s.offers = s.offers.filter((q) => q.from !== B.id);
+    s.traders = s.traders.filter((q) => q.owner !== B.id);
+    for (const n of s.nations) if (n.lord === B.id) n.lord = 0;
+    B.lord = 0;
     s.pacts = s.pacts.filter((q) => q.a !== B.id && q.b !== B.id);
-    for (const w of s.wars) if (w.a === B.id || w.b === B.id) this.warMap.delete(this.pair(w.a, w.b));
-    s.wars = s.wars.filter((q) => q.a !== B.id && q.b !== B.id);
+    for (const w of s.wars.slice()) if (w.a === B.id || w.b === B.id) this.endWar(w);
     if (!B.minor || by === s.player) this.events.push({ k: 'dead', n: B.id, by });
     if (B.human && !s.over) { s.over = true; this.events.push({ k: 'end', win: false, by }); }
   }
 
-  private give(c: number, to: number): void {
+  give(c: number, to: number): void {
     const s = this.s, prev = s.owner[c], f = FERTILITY[this.terrain[c]];
     if (prev === to) return;
     if (prev) { const p = s.nations[prev]; p.cells--; p.fert -= f; }
@@ -653,6 +795,7 @@ export class Sim {
     this.capture(a, b.target);
     if (!to || s.nations[to].alive) this.scanFront(b.from, to, a);
     if (A.human) this.events.push({ k: 'landed', to });
+    else if (to === s.player) this.events.push({ k: 'beach', by: b.from, cell: b.target });
     return false;
   }
 
@@ -660,47 +803,136 @@ export class Sim {
 
   pair(a: number, b: number): number { return a < b ? a * 256 + b : b * 256 + a; }
   warOf(a: number, b: number): War | undefined { return this.warMap.get(this.pair(a, b)); }
+  /** Tinchlik qachongacha. Bo'ysungan davlat hukmdorining shartnomalari bilan himoyalangan. */
   pactOf(a: number, b: number): number {
-    const p = this.s.pacts.find((q) => (q.a === a && q.b === b) || (q.a === b && q.b === a));
-    return p ? p.until : 0;
+    const N = this.s.nations, la = N[a].lord || a, lb = N[b].lord || b;
+    if (la === lb) return 1e9;
+    let until = 0;
+    for (const p of this.s.pacts) {
+      if (((p.a === a || p.a === la) && (p.b === b || p.b === lb)) || ((p.b === a || p.b === la) && (p.a === b || p.a === lb))) until = Math.max(until, p.until);
+    }
+    return until;
   }
+  vassals(id: number): Nation[] { return this.s.nations.filter((n) => n.alive && n.lord === id); }
 
   private declare(a: number, b: number): void {
-    if (this.warOf(a, b) || this.s.nations[a].minor) return;
-    const w: War = { a, b, since: this.time, last: this.time, lostA: 0, lostB: 0, landA: 0 };
-    this.s.wars.push(w);
+    if (this.warOf(a, b)) return;
+    const { s } = this, A = s.nations[a], B = s.nations[b];
+    const w: War = { a, b, since: this.time, last: this.time, lostA: 0, lostB: 0, landA: 0, minor: A.minor || B.minor };
+    s.wars.push(w);
+    s.past = s.past.filter((p) => !((a === s.player && p.foe === b) || (b === s.player && p.foe === a)));
     this.warMap.set(this.pair(a, b), w);
-    this.s.nations[a].lastWar = this.s.nations[b].lastWar = this.time;
+    s.grudge[this.pair(a, b)] = this.time;
+    if (w.minor) {
+      if (B.lord && !this.pactOf(a, B.lord)) this.declare(a, B.lord);
+      return;
+    }
+    A.lastWar = B.lastWar = this.time;
     this.events.push({ k: 'war', a, b });
+    // Bo'ysungan davlat hukmdorining urushiga qo'shiladi, unga tegilsa, hukmdor himoya qiladi
+    if (B.lord) this.declare(a, B.lord);
+    // Uzoqdagi bo'ysungan davlat bekorga urushga kirmaydi: chegarasi bo'lsagina
+    const N = s.nations.length + 1;
+    for (const v of this.vassals(a)) if (!v.minor && v.id !== b && this.border[v.id * N + b]) this.declare(v.id, b);
+    for (const v of this.vassals(b)) if (!v.minor && v.id !== a && this.border[v.id * N + a]) this.declare(v.id, a);
+  }
+
+  private endWar(w: War): void {
+    const s = this.s, me = s.player;
+    s.wars = s.wars.filter((q) => q !== w);
+    this.warMap.delete(this.pair(w.a, w.b));
+    if (w.a !== me && w.b !== me) return;
+    const first = w.a === me;
+    s.past.push({ foe: first ? w.b : w.a, lostMine: first ? w.lostA : w.lostB, lostTheirs: first ? w.lostB : w.lostA, land: first ? w.landA : -w.landA, until: this.time + 14 });
+  }
+
+  /** Taklifni takrorlash uchun yana necha soniya kutish kerak */
+  askWait(a: number, b: number, kind: OfferKind): number {
+    return Math.max(0, (this.s.asked[`${a}>${b}:${kind}`] ?? -99) + (this.s.nations[a].human ? 25 : 40) - this.time);
+  }
+
+  /** Taklif nega mumkin emas (null = mumkin). Oynadagi tugma ham shu qoidani ko'rsatadi. */
+  askBlock(a: number, b: number, kind: OfferKind): 'war' | 'peace' | 'pact' | 'minor' | 'lord' | 'full' | null {
+    const A = this.s.nations[a], B = this.s.nations[b], war = this.warOf(a, b);
+    if (kind === 'peace') return war ? null : 'peace';
+    if (kind === 'pact') return war ? 'war' : B.minor ? 'minor' : this.pactOf(a, b) ? 'pact' : null;
+    const [v, l] = kind === 'submit' ? [A, B] : [B, A];
+    if (v.lord || l.lord) return 'lord';
+    if (l.minor) return 'minor';
+    return this.vassals(l.id).length >= VASSAL.max ? 'full' : null;
+  }
+
+  /** Dengiz orqali borib bo'ladimi: tugmada sababi ko'rinadi */
+  fleetBlock(n: Nation, cell: number): NoteCode | null {
+    const to = this.s.owner[cell];
+    if (to && this.pactOf(n.id, to)) return 'pact';
+    if (this.s.boats.filter((b) => b.from === n.id).length >= WAR.maxBoats) return 'boats';
+    return this.searoute(n.id, cell, to) ? null : 'noCoast';
   }
 
   /** a dan b ga taklif. O'yinchi nomidan hech kim rozi bo'lmaydi: unga faqat taklif ko'rinadi. */
-  ask(a: number, b: number, kind: 'peace' | 'pact'): void {
-    const s = this.s, key = `${a}>${b}:${kind}`;
-    if ((s.asked[key] ?? -99) > this.time - (s.nations[a].human ? 15 : 40)) {
-      if (s.nations[a].human) this.events.push({ k: 'refused', a: b, kind });
-      return;
-    }
-    s.asked[key] = this.time;
-    const B = s.nations[b];
-    if (!B?.alive || B.minor || this.pactOf(a, b)) return;
+  ask(a: number, b: number, kind: OfferKind): void {
+    const s = this.s, A = s.nations[a], B = s.nations[b];
+    if (!B?.alive || this.askBlock(a, b, kind) || this.askWait(a, b, kind) > 0) return;
+    s.asked[`${a}>${b}:${kind}`] = this.time;
     if (B.human) {
       if (!s.offers.some((o) => o.from === a && o.kind === kind)) s.offers.push({ id: s.nextId++, from: a, kind, until: this.time + WAR.offerTime });
       return;
     }
-    if (this.agrees(B, s.nations[a], kind)) {
-      if (kind === 'peace') this.makePeace(a, b); else this.makePact(a, b, WAR.pact);
-    } else if (s.nations[a].human) this.events.push({ k: 'refused', a: b, kind });
+    if (this.agrees(B, A, kind)) this.seal(a, b, kind);
+    else if (A.human) this.events.push({ k: 'refused', a: b, kind });
   }
 
-  private agrees(B: Nation, A: Nation, kind: 'peace' | 'pact'): boolean {
+  private seal(from: number, to: number, kind: OfferKind): void {
+    if (this.askBlock(from, to, kind)) return;
+    if (kind === 'peace') this.makePeace(from, to);
+    else if (kind === 'pact') this.makePact(from, to, WAR.pact);
+    else if (kind === 'submit') this.subdue(from, to);
+    else this.subdue(to, from);
+  }
+
+  private agrees(B: Nation, A: Nation, kind: OfferKind): boolean {
     const ratio = this.might(B) / Math.max(1, this.might(A));
-    if (kind === 'pact') return ratio < 1.5 - B.bold * 0.7 || this.s.wars.some((w) => w.a === B.id || w.b === B.id);
-    const w = this.warOf(A.id, B.id)!;
+    const w = this.warOf(A.id, B.id);
+    if (kind === 'pact') return ratio < 1.5 - B.bold * 0.7 || this.s.wars.some((q) => !q.minor && (q.a === B.id || q.b === B.id));
+    if (kind === 'submit') return ratio > (w ? 1 : 1.3);
+    if (kind === 'demand') {
+      if (!w) return ratio < (B.minor ? 0.16 : 0.12);
+      const lost = w.a === B.id ? -w.landA : w.landA;
+      return ratio < 0.5 && lost > B.cells * 0.12;
+    }
+    if (!w) return false;
     const mine = w.a === B.id ? w.lostA : w.lostB, theirs = w.a === B.id ? w.lostB : w.lostA;
     const land = w.a === B.id ? w.landA : -w.landA;
     const tired = (this.time - w.since) / 200 + Math.max(0, land) / Math.max(300, A.cells);
     return (land < 0 ? 0.35 : -0.1) + (mine > theirs ? 0.25 : 0) + tired + (1 - ratio) * 0.8 > 0.35 + B.bold * 0.3;
+  }
+
+  /** v davlati l ga bo'ysunadi: urushi tugaydi, keyingi urushlari hukmdorniki bilan bir bo'ladi */
+  private subdue(v: number, l: number): void {
+    const s = this.s, V = s.nations[v];
+    for (const w of s.wars.slice()) {
+      if (w.a !== v && w.b !== v) continue;
+      const other = w.a === v ? w.b : w.a;
+      if (other !== l && this.warOf(l, other)) continue;
+      this.endWar(w);
+      this.recall(v, other);
+      if (other !== l) s.pacts.push({ a: v, b: other, until: this.time + WAR.truce });
+    }
+    for (const n of this.vassals(v)) n.lord = l;
+    V.lord = l;
+    this.recall(v, l);
+    this.events.push({ k: 'vassal', v, lord: l });
+  }
+
+  /** Bo'ysungan davlat mustaqillik e'lon qiladi, bu hukmdor bilan urush degani */
+  rebel(n: Nation): void {
+    const l = n.lord;
+    if (!l) return;
+    n.lord = 0;
+    this.s.pacts = this.s.pacts.filter((p) => !((p.a === n.id && p.b === l) || (p.a === l && p.b === n.id)));
+    this.events.push({ k: 'free', v: n.id, lord: l });
+    this.declare(n.id, l);
   }
 
   might(n: Nation): number {
@@ -712,10 +944,14 @@ export class Sim {
   makePeace(a: number, b: number): void {
     const s = this.s, w = this.warOf(a, b);
     if (!w) return;
-    s.wars = s.wars.filter((q) => q !== w);
-    this.warMap.delete(this.pair(a, b));
+    this.endWar(w);
     this.recall(a, b);
     s.pacts.push({ a, b, until: this.time + WAR.truce });
+    // Hukmdorlar yarashsa, ularga bo'ysunganlar ham yarashadi
+    const root = (n: number) => s.nations[n].lord || n;
+    if (root(a) === a && root(b) === b) for (const q of s.wars.slice()) {
+      if ((root(q.a) === a && root(q.b) === b) || (root(q.a) === b && root(q.b) === a)) { this.endWar(q); this.recall(q.a, q.b); }
+    }
     this.events.push({ k: 'peace', a, b });
   }
 
@@ -738,6 +974,8 @@ export class Sim {
     const s = this.s;
     s.tick++;
     const now = this.time;
+    // Qadam boshida: saqlab ochilgan o'yin ham aynan shu holatdan hisoblaydi
+    if (s.tick % 20 === 1) this.census();
     this.countAway();
     for (const n of s.nations) if (n.alive) this.economy(n);
     // Hujumlar ro'yxati qadam ichida o'zgarishi mumkin (davlat yo'q bo'lsa), shuning uchun nusxa
@@ -751,12 +989,19 @@ export class Sim {
     for (const b of s.boats.slice()) if (!this.stepBoat(b)) sunk.add(b);
     if (sunk.size) s.boats = s.boats.filter((b) => !sunk.has(b));
 
-    if (s.tick % 20 === 0) this.census();
     if (s.tick % 10 === 0) {
-      for (const c of s.cities) if (c.level < CITY.maxLevel && now > c.grow) { c.level++; c.grow = now + CITY.growEvery * c.level; }
-      s.offers = s.offers.filter((o) => o.until > now);
+      growCities(this);
+      s.offers = s.offers.filter((o) => o.until > now && !this.askBlock(o.from, s.player, o.kind));
+      s.past = s.past.filter((p) => p.until > now);
+      for (const p of s.pacts) if (p.until <= now && (p.a === s.player || p.b === s.player)) this.events.push({ k: 'pactEnd', a: p.a, b: p.b });
       s.pacts = s.pacts.filter((p) => p.until > now);
+      // Beklik bilan to'qnashuv jang tinsa o'zi tugaydi
+      for (const w of s.wars.slice()) {
+        if (w.minor && now - w.last > 12 && !s.attacks.some((a) => (a.from === w.a && a.to === w.b) || (a.from === w.b && a.to === w.a))) this.endWar(w);
+      }
     }
+    stepTrade(this);
+    if (s.tick % 30 === 0) absorbPockets(this);
     const every = DIFFICULTY[s.opt.difficulty].think;
     for (const n of s.nations) {
       if (!n.alive || n.human || now < n.nextThink) continue;
@@ -773,16 +1018,19 @@ export class Sim {
     if (g < 0) g = Math.max(g, -x * 0.01);
     n.growth = g;
     n.pop += g * TICK;
-    const limit = n.pop * POP.armyShare - this.away[n.id];
+    const limit = n.pop * POP.armyShare + this.service[n.id] - this.away[n.id];
     if (n.ready < limit) n.ready = Math.min(limit, n.ready + n.pop * POP.muster * TICK);
-    else if (n.ready > n.pop * POP.armyShare) n.ready -= (n.ready - n.pop * POP.armyShare) * 0.02;
-    n.income = n.pop * GOLD.perPop + this.towns[n.id] * GOLD.perCity;
+    else if (n.ready > n.pop * POP.armyShare + this.service[n.id]) n.ready -= (n.ready - n.pop * POP.armyShare - this.service[n.id]) * 0.02;
+    n.income = (n.pop * GOLD.perPop + this.towns[n.id] * GOLD.perCity) * (n.lord ? 1 - VASSAL.tribute : 1) + this.tribute[n.id];
     n.gold += n.income * TICK;
   }
 
   /** Urushdagi askar (har qadamda) va shahar soni (census da) */
   away: Float64Array = new Float64Array(256);
   private towns: Float64Array = new Float64Array(256);
+  /** Bo'ysunganlardan keladigan askar va oltin (census da) */
+  private service: Float64Array = new Float64Array(256);
+  tribute: Float64Array = new Float64Array(256);
 
   countAway(): void {
     this.away.fill(0);
@@ -807,17 +1055,42 @@ export class Sim {
       if (y < h - 1) { const b = o[c + w]; if (a !== b && this.terrain[c] && this.terrain[c + w]) { B[a * N + b]++; B[b * N + a]++; } }
     }
     this.towns.fill(0);
-    for (const c of s.cities) { this.towns[c.owner]++; s.nations[c.owner].cityCap += CITY.cap[c.level]; }
+    for (const c of s.cities) if (!c.ruin) { this.towns[c.owner]++; s.nations[c.owner].cityCap += c.pop * CITY.toCap; }
+    this.service.fill(0);
+    this.tribute.fill(0);
+    const land = new Float64Array(N);
+    for (const n of s.nations) {
+      if (!n.alive) continue;
+      land[n.lord || n.id] += n.cells;
+      if (!n.lord) continue;
+      this.service[n.lord] += n.pop * VASSAL.service;
+      this.tribute[n.lord] += (n.pop * GOLD.perPop + this.towns[n.id] * GOLD.perCity) * VASSAL.tribute;
+    }
     for (const n of s.nations) {
       if (!n.alive) continue;
       if (n.cells <= 0) { this.die(n, 0); continue; }
       n.cap = POP.capBase + POP.capScale * Math.pow(Math.max(0, n.fert), POP.capPower) * (n.minor ? 0.8 : 1) + n.cityCap;
-      if (!s.over && !n.minor && n.cells > this.world.land * WIN_SHARE) {
+      if (!s.over && !n.minor && !n.lord && land[n.id] > this.world.land * WIN_SHARE) {
         s.over = true;
         this.events.push({ k: 'end', win: n.human, by: n.id });
       }
     }
   }
+}
+
+export const levelOf = (pop: number): number => CITY.levels.reduce((l, p, i) => (pop >= p ? i + 1 : l), 1);
+export const has = (c: City, b: Building, now: number): boolean => c.b[b] !== undefined && c.b[b]! <= now;
+export const holdOf = (c: City, now: number): number => (c.ruin ? 0 : (CITY.hold + c.pop * CITY.holdPop) * (has(c, 'walls', now) ? CITY.holdWalls : 1));
+
+/** Birinchi versiyadagi saqlangan o'yinni yangi maydonlar bilan to'ldiradi */
+function upgrade(s: SimState): SimState {
+  if (s.traders) return s;
+  Object.assign(s, { grudge: {}, past: [], roads: [], traders: [] });
+  for (const n of s.nations) n.lord = 0;
+  for (const w of s.wars) w.minor = false;
+  for (const a of s.attacks) Object.assign(a, { hx: a.tx, hy: a.ty, river: true });
+  for (const c of s.cities) Object.assign(c, { pop: [0, 1500, 4000, 9000, 17000][c.level], room: 12000, hold: 200, hit: -99, ruin: false, b: {}, sea: -1, river: -1, next: 0 });
+  return s;
 }
 
 function realmColor(i: number, total: number, shift: number, avoid: number): number {

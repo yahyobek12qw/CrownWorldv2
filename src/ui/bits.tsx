@@ -41,15 +41,24 @@ const ICON: Record<string, string[]> = {
   time: ['kkkkkkk.', '.y...y..', '.yyyyy..', '..yyy...', '...y....', '..y.y...', '.yyyyy..', 'kkkkkkk.'],
   peace: ['......w.', 'w....ww.', 'ww..www.', '.wwwwwww', '..wwwww.', '...www..', '..gw....', '.g......'],
   pact: ['pppppp..', 'pkkkkp..', 'pppppp..', 'pkkkkp..', 'pppppp..', 'pkkppr..', 'pppprrr.', '.....r..'],
+  crown: ['........', 'y..yy..y', 'yy.yy.yy', 'yyyyyyyy', 'YYYYYYYY', 'yrytyyry', 'oooooooo', '........'],
+  alarm: ['.rrrrrr.', 'rrrwwrrr', 'rrrwwrrr', 'rrrwwrrr', 'rrrwwrrr', 'rrrrrrrr', 'rrrwwrrr', '.rrrrrr.'],
+  ruin: ['........', 's.......', 's..s...s', 'ss.s..ss', 'ssss..ss', 'scccs.cs', 'scdccsds', 'ssdsssds'],
+  port: ['bbbbbbbb', 'bbkbbbbb', 'bbkwwbbb', 'bbkwwwbb', 'bdddddbb', 'bbdddbbb', 'kkkkkkkk', 'dbdbbdbd'],
+  market: ['rwrwrwrw', 'rwrwrwrw', '.r.w.r.w', 'c......c', 'cyygggkc', 'dddddddd', 'dccccccd', 'd......d'],
+  walls: ['w.w..w.w', 'www..www', 'wkwwwwkw', 'wwwwwwww', 'wkwkkwkw', 'wwwddwww', 'wkwddwkw', 'kkkddkkk'],
+  bridge: ['........', '..wwww..', 'wwwwwwww', 'wkkwwkkw', 'wkbkkbkw', 'kbbbbbbk', 'bbbbbbbb', 'bbbbbbbb'],
+  camel: ['......cc', '...r..ck', '.crrc.c.', 'ccrrccc.', 'ccccccc.', 'c.c..cc.', 'k.k..k.k', '........'],
   ship: ['...k....', '...kww..', '...kwww.', '...kwww.', '...kww..', 'dddddddd', '.dddddd.', '........'],
 };
 const COL: Record<string, string> = {
   y: '#e8b23c', Y: '#ffd873', o: '#b87f22', s: '#d9a679', b: '#c65b3c', t: '#2fb3a8', w: '#e9eef0', k: '#a07a4a', d: '#7b5434', c: '#cfa36b', g: '#6a9c4c', p: '#eadcb8', r: '#b83a2c',
 };
 export function Icon({ n, size = 20 }: { n: keyof typeof ICON | string; size?: number }) {
+  const col = n === 'port' || n === 'bridge' ? { ...COL, b: '#3f86a0' } : COL;
   return (
     <svg width={size} height={size} viewBox="0 0 8 8" shapeRendering="crispEdges" aria-hidden>
-      {ICON[n].flatMap((row, y) => [...row].map((ch, x) => (ch === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={COL[ch]} />)))}
+      {ICON[n].flatMap((row, y) => [...row].map((ch, x) => (ch === '.' ? null : <rect key={`${x}-${y}`} x={x} y={y} width={1.02} height={1.02} fill={col[ch]} />)))}
     </svg>
   );
 }

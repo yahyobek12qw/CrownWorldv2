@@ -2,7 +2,7 @@
 
 Brauzerda ishlaydigan o'rta asr strategiya o'yini: bir bosishda yer egallanadi, chegara jonli siljiydi, xarita har o'yinda yangidan yaratiladi. Eski CrownWorld'dan alohida, noldan yozilgan loyiha.
 
-**Hozirgi holat:** rejaning 1- va 2-bosqichi (xarita va bosib olish), o'ynab ko'rish uchun oddiy raqiblar, sulh, shahar, kema va saqlash bilan.
+**Hozirgi holat:** xarita va bosib olish, raqiblar, sulh va shartnoma, bo'ysundirish (o'lpon), shahar aholisi, qamal va xarobalar, binolar (port, bozor, devor, ko'prik), yo'l, karvon va savdo kemalari, saqlash.
 
 ## Ishga tushirish
 
@@ -20,7 +20,7 @@ npm run build    # dist/ papkasi
 | Papka | Vazifasi |
 | --- | --- |
 | `src/config.ts` | Barcha o'yin sonlari: o'sish, jang, narx, qiyinlik, xarita hajmi |
-| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita, `sim` mexanika, `ai` raqiblar |
+| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita, `sim` mexanika, `trade` shahar va savdo, `pockets` uzilgan parchalar, `ai` raqiblar |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
 | `src/ui/` | React panellar, matnlar `uz.ts` da |

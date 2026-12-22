@@ -27,6 +27,9 @@ uniform vec2 uSize;
 uniform float uScale;
 uniform float uTime;
 uniform float uPlay;
+uniform float uHover;
+uniform vec4 uPick;
+uniform vec3 uPickColor;
 
 const vec3 LAND[9] = vec3[9](
   vec3(0.16,0.42,0.52), vec3(0.58,0.68,0.33), vec3(0.25,0.44,0.27), vec3(0.77,0.71,0.39), vec3(0.89,0.76,0.51),
@@ -59,6 +62,12 @@ vec3 clouds(vec2 p) {
 void main() {
   vec2 p = vP;
   float outside = max(max(-p.x, -p.y), max(p.x - uSize.x, p.y - uSize.y));
+  float farMap = 1.0 - smoothstep(2.0, 4.2, uScale);
+  // Xarita ramkasi: uzoqda qirrada siyoh chiziq va uning ichida punktir
+  float rim = abs(outside) * uScale;
+  float along = max(-p.x, p.x - uSize.x) > max(-p.y, p.y - uSize.y) ? p.y : p.x;
+  bool frameInk = rim < 1.6 || (outside < 0.0 && rim > 5.0 && rim < 8.0 && fract(along * uScale / 26.0) < 0.62);
+  if (frameInk && farMap > 0.05) { finalColor = vec4(mix(outside > 0.0 ? clouds(p) : vec3(0.45, 0.50, 0.48), vec3(0.20, 0.19, 0.16), 0.75 * farMap), 1.0); return; }
   if (outside > 0.0) { finalColor = vec4(clouds(p), 1.0); return; }
 
   ivec2 c = ivec2(floor(p));
@@ -118,8 +127,10 @@ void main() {
   int o = own(c);
   if (o > 0) {
     vec4 pal = texelFetch(uPalette, ivec2(o, 0), 0);
-    int rel = int(texelFetch(uPalette, ivec2(o, 1), 0).r * 255.0 + 0.5);
-    float minor = rel == 4 ? 1.0 : 0.0;
+    vec4 info = texelFetch(uPalette, ivec2(o, 1), 0);
+    int rel = int(info.r * 255.0 + 0.5);
+    float minor = info.g > 0.5 ? 1.0 : 0.0;
+    bool hot = uHover > 0.5 && o == int(uHover + 0.5);
     float base = mix(mix(0.40, 0.18, near), 0.66, far) * mix(1.0, 0.42, minor);
     if (id == 8) base *= 0.45;
 
@@ -141,16 +152,24 @@ void main() {
     inner = min(1.0, inner);
     col = mix(col, pal.rgb * (0.86 + 0.2 * relief), clamp(base + inner * mix(0.34, 0.12, near) * (1.0 - 0.5 * minor), 0.0, 0.9));
 
+    if (hot) col = mix(col, pal.rgb * 0.75 + 0.36, 0.36);
     float px = d * uScale;
-    float width = mix(1.7, 2.6, near) * (minor > 0.5 ? 0.75 : 1.0);
+    int frel = int(texelFetch(uPalette, ivec2(foe, 1), 0).r * 255.0 + 0.5);
+    bool war = rel == 2 && frel == 1 || rel == 1 && frel == 2;
+    float width = mix(1.7, 2.6, near) * (minor > 0.5 ? 0.75 : 1.0) * (war || hot ? 1.5 : 1.0);
     if (px < width) {
       vec3 line = rel == 1 ? vec3(0.98, 0.86, 0.45) : pal.rgb * 0.32;
-      int frel = int(texelFetch(uPalette, ivec2(foe, 1), 0).r * 255.0 + 0.5);
-      if (rel == 2 && frel == 1 || rel == 1 && frel == 2) line = mix(vec3(0.75, 0.12, 0.08), vec3(1.0, 0.55, 0.2), 0.5 + 0.5 * sin(uTime * 5.0));
-      col = mix(col, line, rel == 1 ? 0.95 : 0.8 - 0.35 * minor);
+      if (war) line = mix(vec3(1.0, 0.45, 0.25), vec3(1.0, 0.98, 0.92), 0.5 + 0.5 * sin(uTime * 5.0 + float(c.x + c.y) * 0.3));
+      if (hot) line = vec3(1.0, 0.98, 0.9);
+      col = mix(col, line, rel == 1 || war || hot ? 0.95 : 0.8 - 0.35 * minor);
     }
   } else if (uPlay < 0.5) {
     col *= 1.04;
+  }
+  // Tanlash paytida: bosilsa qaysi kataklar bizniki bo'lishi
+  if (uPick.w > 0.5) {
+    vec2 q = vec2(c) - uPick.xy;
+    if (dot(q, q) <= uPick.z * uPick.z + 1.0 && (o == 0 || uPick.w > 1.5)) col = mix(col, uPickColor, 0.55 + 0.15 * sin(uTime * 4.0));
   }
   if (coast < 1.0 && far > 0.0) col = mix(col, vec3(0.24, 0.2, 0.15), far * 0.55);
   finalColor = vec4(col, 1.0);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../src/sim/worldgen';
-import { Sim, type SimOptions } from '../src/sim/sim';
+import { holdOf, Sim, type SimOptions } from '../src/sim/sim';
+import { build } from '../src/sim/trade';
 
 const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficulty: 1, name: 'Men', color: 0xffffff };
 const world = generateWorld(opt.seed, opt.size, opt.type);
@@ -18,7 +19,9 @@ function duel(mine: number, theirs: number) {
   s.terrain.fill(1);
   for (const n of s.s.nations) if (n.id > 3) n.alive = false;
   s.s.cities = [];
-  (s as unknown as { fort: Uint8Array }).fort.fill(0);
+  const own = s as unknown as { fort: Uint8Array; core: Map<number, unknown> };
+  own.fort.fill(0);
+  own.core.clear();
   s.s.owner.fill(0);
   for (const n of [a, b]) { n.cells = 0; n.fert = 0; n.pop = 1e5; }
   for (let y = 100; y < 200; y++) for (let x = 200; x < 400; x++) {
@@ -50,7 +53,9 @@ describe("o'yin", () => {
     for (const n of s.s.nations) {
       if (!n.id) continue;
       expect(n.cells).toBe(count[n.id]);
-      if (n.alive) expect(n.ready + s.away[n.id]).toBeLessThan(n.pop * 0.36 + 60);
+      if (n.alive) expect(n.ready + s.away[n.id]).toBeLessThan(n.pop * 0.36 + 60 + s.vassals(n.id).reduce((q, v) => q + v.pop * 0.05, 0));
+      const urban = s.s.cities.reduce((q, c) => q + (c.owner === n.id ? c.pop : 0), 0);
+      expect(urban).toBeLessThan(n.pop + 100);
       expect(Number.isFinite(n.pop) && n.pop >= 0 && n.gold >= 0).toBe(true);
     }
   });
@@ -67,7 +72,7 @@ describe("o'yin", () => {
     expect(me.cells).toBeGreaterThan(before * 2);
   });
 
-  it("teng kuchda yo'qotish teng, uch baravar ustunlikda arzon", () => {
+  it("yo'qotish ikki tomonda yaqin, ustun tomon arzonroq yutadi", () => {
     const even = duel(20000, 20000);
     const x = even.s.attack(2, 3, 20000, 150 * even.s.w + 320);
     even.a.ready = 0;
@@ -78,8 +83,9 @@ describe("o'yin", () => {
     const y = strong.s.attack(2, 3, 30000, 150 * strong.s.w + 320);
     strong.a.ready = 0;
     run(strong.s, 12);
-    expect(y.killed / y.lost).toBeGreaterThan(1.8);
-    expect(y.lost).toBeLessThan(y.sent / 2);
+    expect(y.killed / y.lost).toBeGreaterThan(1.1);
+    expect(y.killed / y.lost).toBeLessThan(2);
+    expect(y.taken).toBeGreaterThan(x.taken);
   });
 
   it('shahar oltin evaziga quriladi, narxi oshadi, yaqin joyga qurilmaydi', () => {
@@ -116,5 +122,75 @@ describe("o'yin", () => {
     expect(s.s.attacks.length).toBe(0);
     expect(s.order(a, 150 * s.w + 330, 1000)).toBe('pact');
     expect(b.alive).toBe(true);
+  });
+
+  it("urushda kuch bosilgan joyga to'planadi", () => {
+    const { s, a } = duel(20000, 12000);
+    s.attack(2, 3, 20000, 120 * s.w + 330); a.ready = 0;
+    run(s, 8);
+    let top = 0, bottom = 0;
+    for (let y = 100; y < 200; y++) for (let x = 300; x < 400; x++) if (s.s.owner[y * s.w + x] === 2) { if (y < 150) top++; else bottom++; }
+    expect(top).toBeGreaterThan(bottom * 2);
+  });
+
+  it("shahar qamalga chidaydi, devor bilan uzoqroq; olingan kichik shahar xaroba bo'ladi va tiklanadi", () => {
+    const fall = (walls: boolean) => {
+      const { s, a, b } = duel(30000, 1000);
+      b.gold = 1e4;
+      const cell = 150 * s.w + 315;
+      s.found(b, cell);
+      const c = s.s.cities[0];
+      c.pop = 5000;
+      if (walls) c.b.walls = 0;
+      c.hold = holdOf(c, s.time);
+      s.attack(2, 3, 25000, cell); a.ready = 5000;
+      let t = 0;
+      while (c.owner === 3 && t < 900) { s.step(); t++; }
+      return { s, a, c, t };
+    };
+    const open = fall(false), wall = fall(true);
+    expect(open.c.owner).toBe(2);
+    expect(wall.t).toBeGreaterThan(open.t + 20);
+    expect(open.c.ruin).toBe(true);
+    open.s.s.player = 2;
+    open.a.gold = 700;
+    open.s.command({ t: 'rebuild', cell: open.c.cell });
+    expect(open.c.ruin).toBe(false);
+  });
+
+  it('karvon ikki shahar orasida yurib oltin keltiradi, port dengizsiz qurilmaydi', () => {
+    const { s, a } = duel(1000, 1000);
+    a.gold = 1e4;
+    s.found(a, 150 * s.w + 220); s.found(a, 150 * s.w + 280);
+    let got = 0;
+    for (let i = 0; i < 1000; i++) { s.step(); }
+    s.s.player = 2;
+    for (let i = 0; i < 600; i++) { s.step(); for (const e of s.events) if (e.k === 'trade') got += e.gold; s.events = []; }
+    expect(s.s.roads.length).toBeGreaterThan(0);
+    expect(got).toBeGreaterThan(50);
+    s.s.cities[0].sea = -1;
+    expect(build(s, s.s.cities[0], 'port')).toBe('cityBusy');
+    expect(build(s, s.s.cities[0], 'market')).toBe(null);
+  });
+
+  it("bo'ysungan davlat o'lpon to'laydi, unga hujum qilib bo'lmaydi, mustaqillik urush ochadi", () => {
+    const { s, a, b } = duel(20000, 500);
+    s.attack(2, 3, 3000, 150 * s.w + 320);
+    s.ask(3, 2, 'submit');
+    expect(b.lord).toBe(2);
+    expect(s.warOf(2, 3)).toBeFalsy();
+    expect(s.order(a, 150 * s.w + 350, 1000)).toBe('pact');
+    run(s, 5);
+    expect(s.tribute[2]).toBeGreaterThan(0);
+    s.rebel(b);
+    expect(b.lord).toBe(0);
+    expect(s.warOf(2, 3)).toBeTruthy();
+  });
+
+  it("o'ralib qolgan parcha atrofidagi davlatga o'tadi", () => {
+    const { s } = duel(1000, 1000);
+    for (let y = 150; y < 154; y++) for (let x = 230; x < 234; x++) s.give(y * s.w + x, 3);
+    run(s, 4);
+    expect(s.s.owner[151 * s.w + 231]).toBe(2);
   });
 });

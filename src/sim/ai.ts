@@ -1,5 +1,6 @@
-import { DIFFICULTY, T } from '../config';
+import { BUILD, DIFFICULTY, T, type Building } from '../config';
 import type { Nation, Sim } from './sim';
+import { blocked, build } from './trade';
 
 /** Raqib qoidani buzmaydi: faqat o'yinchi ham bera oladigan buyruqlarni beradi. */
 export function think(sim: Sim, n: Nation): void {
@@ -25,6 +26,7 @@ export function think(sim: Sim, n: Nation): void {
 
   if (s.over && rng.next() < 0.5) return;
   if (n.gold > sim.cityPrice(n)) buildCity(sim, n);
+  else if (rng.next() < 0.25) improve(sim, n);
 
   // 2. Hujumga javob
   let threat = 0, foe = 0;
@@ -34,7 +36,7 @@ export function think(sim: Sim, n: Nation): void {
   // 3. Sulh
   let wars = 0;
   for (const w of s.wars.slice()) {
-    if (w.a !== n.id && w.b !== n.id) continue;
+    if (w.minor || (w.a !== n.id && w.b !== n.id)) continue;
     wars++;
     const other = w.a === n.id ? w.b : w.a;
     const age = sim.time - w.since;
@@ -42,8 +44,16 @@ export function think(sim: Sim, n: Nation): void {
     const weak = sim.might(n) < sim.might(s.nations[other]) * 0.8;
     const idle = sim.time - w.last > 40;
     const sated = land > 0.2 * s.nations[other].cells && age > 60;
+    const M = sim.might(n), F = sim.might(s.nations[other]);
+    // Butunlay yengilgandan ko'ra bo'ysunish afzal. Yutayotgan tomon esa buni talab qiladi.
+    if (age > 45 && land < -0.2 * n.cells && M < F * 0.45 && rng.next() < 0.3) sim.ask(n.id, other, 'submit');
+    else if (age > 60 && land > 0.25 * s.nations[other].cells && M > F * 2.2 && rng.next() < 0.3) sim.ask(n.id, other, 'demand');
+    if (n.lord) break;
     if (age > 35 && ((weak && land < 0) || idle || sated || age > 260)) sim.ask(n.id, other, 'peace');
   }
+
+  if (n.lord && !s.nations[n.lord].human && rng.next() < 0.01 && sim.might(n) > sim.might(s.nations[n.lord]) * 1.1) sim.rebel(n);
+  else if (n.lord && s.nations[n.lord].human && rng.next() < 0.01 && sim.might(n) > sim.might(s.nations[n.lord]) * 1.5) sim.rebel(n);
 
   // 4. Yangi nishon
   const early = sim.time < diff.grace;
@@ -58,19 +68,26 @@ export function think(sim: Sim, n: Nation): void {
       if (edge < 3 || sim.pactOf(n.id, m.id)) continue;
       if (!m.minor && early && !sim.warOf(n.id, m.id)) continue; // avval bo'sh yer va bekliklar
       const atWar = !!sim.warOf(n.id, m.id);
-      if (!m.minor && !atWar && rest < 150) continue;
+      if (!m.minor && !atWar && (rest < 200 || n.lord)) continue;
       if (!m.minor && !atWar && wars >= 1 + (n.bold > 0.6 ? 1 : 0)) continue;
       // Allaqachon ikki urushda turgan davlatga hamma birdan yopirilmaydi
-      if (!m.minor && !atWar && s.wars.filter((q) => q.a === m.id || q.b === m.id).length >= 2) continue;
+      if (!m.minor && !atWar && s.wars.filter((q) => !q.minor && (q.a === m.id || q.b === m.id)).length >= (m.human ? diff.gang : 2)) continue;
       const def = m.ready + sim.away[m.id] * 0.5 + m.pop * 0.03 + 50;
       const ratio = (n.ready * 0.75) / def;
-      const nerve = (m.minor ? 1.5 - n.bold * 0.4 : (diff.nerve - n.bold * 0.5) * calm) * (atWar ? 0.6 : 1);
+      const nerve = (m.minor ? 2.5 - n.bold * 0.7 - Math.min(0.5, sim.time / 1500) : (diff.nerve - n.bold * 0.5) * calm) * (atWar ? 0.6 : 1);
       if (ratio < nerve) continue;
-      const v = Math.min(4, ratio) * Math.min(3, 0.6 + edge / 60) * (m.minor ? 1.5 : 1) * (m.human ? diff.onPlayer : 1) * (atWar ? 1.6 : 1) * rng.range(0.6, 1.4);
+      const v = Math.min(4, ratio) * Math.min(3, 0.6 + edge / 60) * (m.human ? diff.onPlayer : 1) * (atWar ? 1.6 : 1) * rng.range(0.6, 1.4);
       if (v > score) { score = v; best = m.id; }
     }
-    if (best) hit(sim, n, best, s.nations[best].minor ? 0.5 : 0.7);
+    if (best) hit(sim, n, best, s.nations[best].minor ? 0.4 : 0.7);
     else if (rng.next() < 0.12 && !s.boats.some((b) => b.from === n.id)) overseas(sim, n, early);
+  }
+
+  // O'yin boshida yaqin qo'shnilar o'yinchiga o'zi shartnoma taklif qiladi
+  const me = s.nations[s.player];
+  if (sim.time > 8 && sim.time < 90 && me.alive && n.bold < 0.75 && rng.next() < 0.25) {
+    const d = Math.hypot((n.x0 + n.x1 - me.x0 - me.x1) / 2, (n.y0 + n.y1 - me.y0 - me.y1) / 2);
+    if (d < 130) sim.ask(n.id, me.id, 'pact');
   }
 
   // 5. Hujum qilmaslik shartnomasi: kuchliroq qo'shniga
@@ -121,6 +138,15 @@ function buildCity(sim: Sim, n: Nation): void {
     if (v > score) { score = v; best = c; }
   }
   if (best >= 0) sim.found(n, best);
+}
+
+/** Tasodifiy bir shaharga eng kerakli binoni quradi */
+function improve(sim: Sim, n: Nation): void {
+  const mine = sim.s.cities.filter((c) => c.owner === n.id && !c.ruin);
+  if (!mine.length) return;
+  const c = mine[sim.rng.int(mine.length)];
+  const order: Building[] = sim.time - c.hit < 120 ? ['walls', 'market', 'port', 'bridge'] : ['market', 'port', 'bridge', 'walls'];
+  for (const b of order) if (!blocked(c, b)) { if (n.gold > BUILD[b].price * 1.1) build(sim, c, b); return; }
 }
 
 function overseas(sim: Sim, n: Nation, early: boolean): void {

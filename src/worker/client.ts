@@ -1,7 +1,7 @@
 import type { SizeId, WorldType } from '../config';
 import type { City, Command, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { Label } from '../sim/labels';
-import type { Frame, FromWorker, NationInfo, NationLive, ToWorker, WorldMsg } from './protocol';
+import type { Frame, FromWorker, NationInfo, NationLive, RoadView, ToWorker, WorldMsg } from './protocol';
 import { putSave } from './storage';
 
 /** Ekran tomoni: worker bilan gaplashadi, oxirgi holatni saqlaydi. */
@@ -12,6 +12,7 @@ export class Client {
   live: NationLive[] = [];
   cities: City[] = [];
   labels: Label[] = [];
+  roads: RoadView[] = [];
   frame: Frame | null = null;
   player = 0;
   opt: SimOptions | null = null;
@@ -42,6 +43,8 @@ export class Client {
   }
   start(opt: SimOptions): void { this.busy = true; this.post({ m: 'new', opt }); this.emit(); }
   load(state: SimState): void { this.reset(); this.busy = true; this.post({ m: 'load', state }); this.emit(); }
+  /** Ochiq oyna uchun batafsil ma'lumot so'raydi (0 / -1 = yopildi) */
+  look(nation: number, cell: number, city: number): void { this.post({ m: 'look', nation, cell, city }); }
   cmd(c: Command): void { this.post({ m: 'cmd', c }); }
   speed(v: number): void { this.post({ m: 'speed', v }); }
   save(slot: string): void { this.post({ m: 'save', slot }); }
@@ -53,6 +56,7 @@ export class Client {
     this.live = [];
     this.cities = [];
     this.labels = [];
+    this.roads = [];
     this.opt = null;
   }
 
@@ -78,6 +82,7 @@ export class Client {
         this.live = m.nations;
         if (m.cities) this.cities = m.cities;
         if (m.labels) this.labels = m.labels;
+        if (m.roads) this.roads = m.roads;
         this.frame = m;
         this.onFrame(m);
         for (const e of m.events) for (const f of this.eventSubs) f(e);

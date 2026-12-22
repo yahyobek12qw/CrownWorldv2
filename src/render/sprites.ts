@@ -90,13 +90,13 @@ function field(p: Pen, x: number, y: number, w: number, h: number, crop: boolean
 }
 
 /** Shahar: 1 qishloq, 2 shaharcha, 3 shahar, 4 buyuk shahar */
-function city(level: number): Pen {
+function city(level: number, walls: boolean): Pen {
   const p = new Pen(64, 48);
   field(p, 3, 30, 10, 7, true);
   field(p, 50, 14, 10, 6, false);
   if (level > 1) { field(p, 48, 33, 11, 7, true); field(p, 5, 13, 9, 6, false); }
   const q = new Pen(64, 48);
-  if (level >= 3) {
+  if (walls) {
     // Orqa devor
     q.r(INK.stone2, 15, 14, 34, 4).r(INK.stone3, 15, 13, 34, 1);
     for (let x = 15; x < 49; x += 3) q.r(INK.stone3, x, 12, 2, 1);
@@ -112,8 +112,9 @@ function city(level: number): Pen {
   house(q, 31, level > 1 ? 28 : 21, 9, 7, level === 1);
   if (level >= 2) { house(q, 40, 25, 7, 6); if (level === 2) minaret(q, 42, 11, 13); }
   if (level === 1) house(q, 24, 33, 6, 5);
-  if (level >= 3) {
-    house(q, 22, 31, 6, 5, true);
+  if (level >= 3) house(q, 22, 31, 6, 5, true);
+  if (level >= 3 && !walls) { house(q, 14, 30, 7, 6); house(q, 45, 31, 7, 6, true); house(q, 33, 37, 8, 5); }
+  if (walls) {
     q.r(INK.stone2, 14, 37, 36, 5).r(INK.stone1, 14, 41, 36, 1).r(INK.stone3, 14, 36, 36, 1);
     for (let x = 14; x < 50; x += 3) q.r(INK.stone3, x, 35, 2, 1);
     for (const x of [12, 47]) { q.r(INK.stone2, x, 31, 5, 12).r(INK.stone3, x, 30, 5, 1).r(INK.stone1, x + 4, 31, 1, 12); q.r(INK.stone2, x, 12, 5, 8).r(INK.stone3, x, 11, 5, 1).r(INK.stone1, x + 4, 12, 1, 8); }
@@ -122,6 +123,52 @@ function city(level: number): Pen {
   q.outline();
   p.g.drawImage(q.c, 0, 0);
   return p;
+}
+
+/** Xaroba: qulagan devor va gumbaz */
+function ruin(): Pen {
+  const p = new Pen(64, 48), q = new Pen(64, 48);
+  p.e('#6f6350', 32, 31, 19, 8).e('#7d705a', 31, 30, 14, 5);
+  q.r(INK.stone2, 20, 19, 4, 13).r(INK.stone1, 23, 19, 1, 13).r(INK.stone3, 20, 18, 2, 1).r(INK.stone2, 24, 25, 7, 7).r(INK.stone1, 24, 31, 7, 1).r(INK.stone3, 26, 24, 2, 1);
+  q.r(INK.clay1, 34, 22, 10, 11).r(INK.door, 37, 27, 4, 6).r(INK.tile1, 34, 20, 4, 3).r(INK.tile2, 34, 20, 2, 1).r(INK.clay2, 34, 23, 3, 10).r(INK.stone2, 46, 28, 3, 5).r(INK.stone1, 15, 31, 4, 3).r(INK.stone2, 28, 35, 5, 2);
+  q.outline();
+  p.g.drawImage(q.c, 0, 0);
+  return p;
+}
+/** Karvon: yukli tuya, sarbon davlat rangida */
+function camel(color: number, step: number): Pen {
+  const p = new Pen(20, 18), a = css(color), b = dim(color, 0.68);
+  p.r('#b98a52', 4, 8, 10, 4).r('#d3a56a', 4, 7, 9, 2).r('#d3a56a', 6, 5, 3, 3).r('#b98a52', 14, 5, 2, 6).r('#d3a56a', 14, 3, 4, 2).r('#b98a52', 17, 4, 1, 1);
+  p.r('#8d6538', 5 - step, 12, 1, 4).r('#8d6538', 7 + step, 12, 1, 4).r('#8d6538', 11 - step, 12, 1, 4).r('#8d6538', 13 + step, 12, 1, 4);
+  p.r(a, 9, 5, 4, 5).r(b, 9, 9, 4, 1).r(INK.gold, 9, 7, 4, 1);
+  return p.outline();
+}
+/** Nishon bayrog'i: buyruq berilgan joy */
+function banner(): Pen {
+  const p = new Pen(16, 22);
+  p.r(INK.bark, 3, 1, 2, 19).r(INK.gold, 3, 0, 2, 1).r('#c9352a', 5, 2, 9, 7).r('#e35a45', 5, 2, 9, 2).r('#8f2019', 5, 8, 9, 1).r('#c9352a', 5, 9, 4, 1);
+  return p.outline();
+}
+function alarm(): Pen {
+  const p = new Pen(15, 15);
+  p.e('#8f2019', 7, 7, 5.6, 5.6).e('#d23b2c', 7, 7, 4.6, 4.6).r('#fff3d6', 6, 3, 2, 5).r('#fff3d6', 6, 10, 2, 2);
+  return p.outline();
+}
+function crown(): Pen {
+  const p = new Pen(15, 11);
+  p.r(INK.gold, 2, 6, 11, 3).r('#b87f22', 2, 8, 11, 1).r(INK.gold, 2, 3, 2, 3).r(INK.gold, 11, 3, 2, 3).r(INK.gold, 6, 2, 3, 4).r(INK.gold, 4, 5, 7, 1).r('#fff0b8', 2, 6, 11, 1).r(INK.tile2, 7, 7).r('#c9352a', 4, 7).r('#c9352a', 10, 7);
+  return p.outline();
+}
+function pier(): Pen {
+  const p = new Pen(20, 14);
+  p.r(INK.wood, 1, 5, 18, 3).r(INK.clay1, 1, 5, 18, 1).r(INK.bark, 3, 8, 2, 4).r(INK.bark, 9, 8, 2, 4).r(INK.bark, 15, 8, 2, 4).r(INK.clay2, 4, 2, 3, 3).r(INK.clay1, 13, 3, 3, 2);
+  return p.outline();
+}
+function bridge(): Pen {
+  const p = new Pen(24, 14);
+  p.r(INK.stone2, 1, 5, 22, 4).r(INK.stone3, 1, 4, 22, 1).r(INK.stone2, 4, 3, 16, 2).r(INK.stone3, 4, 2, 16, 1);
+  for (const x of [2, 9, 16]) p.r(INK.stone1, x, 9, 3, 4);
+  return p.outline();
 }
 
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -177,7 +224,14 @@ function swords(): Pen {
 export class Art {
   trees = [leafy(0).tex(), leafy(1).tex(), pine().tex(), palm().tex(), bush().tex()];
   rocks = [rock(false).tex(), rock(true).tex()];
-  cities = [1, 2, 3, 4].map((l) => city(l).tex());
+  cities = [1, 2, 3, 4].map((l) => city(l, false).tex());
+  walled = [1, 2, 3, 4].map((l) => city(l, true).tex());
+  ruin = ruin().tex();
+  banner = banner().tex();
+  alarm = alarm().tex();
+  crown = crown().tex();
+  pier = pier().tex();
+  bridge = bridge().tex();
   flag = flag().tex();
   pole = pole().tex();
   dots = [dot(false).tex(), dot(true).tex()];
@@ -188,6 +242,12 @@ export class Art {
     const key = `${color}/${kind}`;
     let t = this.men.get(key);
     if (!t) { t = [soldier(color, kind, 0).tex(), soldier(color, kind, 1).tex()]; this.men.set(key, t); }
+    return t;
+  }
+  camel(color: number): Texture[] {
+    const key = `c${color}`;
+    let t = this.men.get(key);
+    if (!t) { t = [camel(color, 0).tex(), camel(color, 1).tex()]; this.men.set(key, t); }
     return t;
   }
   boat(color: number): Texture {
