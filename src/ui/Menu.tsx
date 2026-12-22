@@ -71,7 +71,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
   return (
     <>
       <aside className="menu">
-        <div className="brand"><h1>CrownWorld</h1><em>Sinov</em><small>v0.6</small></div>
+        <div className="brand"><h1>CrownWorld</h1><em>Sinov</em><small>v0.8</small></div>
         <nav>{([['new', "Yangi o'yin"], ['saves', 'Saqlanganlar'], ['help', "Qo'llanma"]] as const).map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</nav>
         {tab === 'help' ? <Help /> : tab === 'saves' ? (saves.length ? saves.map((s) => <Saved key={s.slot} s={s} open={play(s)} />) : <p className="note">Hali saqlangan o'yin yo'q. O'yin o'zi har 45 soniyada saqlanadi.</p>) : <>
           <p className="lead">Har safar yangi xarita: hech qachon takrorlanmaydi</p>

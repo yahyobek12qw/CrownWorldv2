@@ -40,6 +40,8 @@ export const CITY = {
   start: 1000, // yangi shahar aholisi
   capital: 2000,
   growth: 0.0085, // soniyasiga
+  trade: 0.5, // shaharga kirib-chiqadigan har savdo yo'li o'sishni shuncha ulushga tezlatadi
+  links: 3, // hisobga olinadigan eng ko'p yo'l
   levels: [0, 3000, 8000, 16000], // qishloq, shaharcha, shahar, buyuk shahar
   share: 0.55, // davlat aholisining ko'pi bilan shuncha qismi shaharda yashaydi
   toCap: 0.55, // shahar aholisining shuncha qismi davlat sig'imiga qo'shiladi

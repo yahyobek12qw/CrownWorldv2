@@ -393,6 +393,8 @@ export function CityCard({ client, city, close, onTrade }: { client: Client; cit
         <span><b><Icon n="camel" size={11} /> {v ? v.land + v.sea : 0} <i>/ {v ? v.landMax + v.seaMax : 1}</i></b><small>Karvon</small></span>
       </div>
       {f.time - c.hit < 6 && <p className="note bad">Shahar qamalda! Chidami: {short(Math.max(0, c.hold))} askar.</p>}
+      {v && f.time - c.hit >= 10 && <p className={`note flow ${v.links ? 'good' : ''}`}>{v.links ? `${v.links} ta savdo yo'li: shahar ${v.boost.toFixed(1)} baravar tez o'syapti`
+        : v.near ? `Birinchi karvon ${v.wait >= 1 ? `${Math.ceil(v.wait)} soniyadan keyin` : 'hozir'} chiqadi, yo'l shunda ochiladi` : "Yo'l yo'q: yaqinda savdo qiladigan shahar yo'q. Yaqinroqqa yana shahar quring."}</p>}
       <div className="tabs"><button className={tab === 'build' ? 'on' : ''} onClick={() => setTab('build')}>Binolar</button><button className={tab === 'trade' ? 'on' : ''} onClick={() => setTab('trade')}>Savdo</button></div>
       {tab === 'build' ? BUILDINGS.map((b) => {
         const at = c.b[b], busy = at !== undefined && at > f.time, done = at !== undefined && !busy, why = at === undefined ? blocked(c, b) : null;

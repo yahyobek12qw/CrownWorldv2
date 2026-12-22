@@ -174,6 +174,25 @@ describe("o'yin", () => {
     expect(build(s, s.s.cities[0], 'market')).toBe(null);
   });
 
+  it("shaharlar ko'p bo'lsa ham yangi shahar tez yo'l oladi va o'sadi", () => {
+    const { s, a, b } = duel(1000, 1000);
+    a.gold = b.gold = 1e6;
+    for (let y = 105; y < 200; y += 15) for (let x = 205; x < 400; x += 15) if (x !== 250) s.found(x < 300 ? a : b, y * s.w + x);
+    for (const c of s.s.cities) c.pop = 9000; // eski shaharlar aholi chegarasini to'ldirib turibdi
+    run(s, 120);
+    const cell = 150 * s.w + 250;
+    a.gold = 1e9;
+    expect(s.found(a, cell)).toBe(null);
+    s.s.traders = [];
+    for (const c of s.s.cities) if (c.cell !== cell) Object.assign(c, { next: 0, b: { market: 0 } }); // hamma birdan karvon kutmoqda
+    run(s, 20);
+    expect(s.s.roads.some((r) => r.a === cell || r.b === cell)).toBe(true);
+    const c = s.s.cities.find((q) => q.cell === cell)!, was = c.pop, old = s.s.cities[0].pop;
+    run(s, 60);
+    expect(c.pop).toBeGreaterThan(was);
+    expect(c.pop / was).toBeGreaterThan(s.s.cities[0].pop / old);
+  });
+
   it("bo'ysungan davlat o'lpon to'laydi, unga hujum qilib bo'lmaydi, mustaqillik urush ochadi", () => {
     const { s, a, b } = duel(20000, 500);
     s.attack(2, 3, 3000, 150 * s.w + 320);
