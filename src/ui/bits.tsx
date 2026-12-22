@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { SITE_ICON } from '../render/siteicons';
 
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const mix = (c: number, to: number, k: number) => {
@@ -43,6 +44,7 @@ export function Shield({ id, color, size = 22 }: { id: number; color: number; si
 type Box = [string, number, number, number, number];
 const Y = '#f0b23a', Y2 = '#ffd978', Y3 = '#b5741d', S = '#d6a27a', K = '#4b3a2c', ST = '#d9dde0', ST2 = '#98a1a7', BR = '#8c5f3b', RO = '#a5502f', G = '#a49c8a', G2 = '#7d7566', BL = '#7ba6e4', BL2 = '#b6cff3', DK = '#17120e';
 const ICON: Record<string, Box[]> = {
+  ...SITE_ICON,
   gold: [[Y, 5, 1, 6, 14], [Y, 3, 3, 10, 10], [Y, 1, 5, 14, 6], [Y2, 5, 2, 3, 2], [Y2, 3, 4, 2, 5], [Y2, 7, 4, 2, 5], [Y3, 7, 9, 2, 3], [Y3, 12, 6, 2, 5], [Y3, 6, 13, 6, 1], [Y3, 11, 11, 2, 2]],
   people: [[S, 10, 1, 4, 4], [K, 10, 0, 4, 2], ['#7d4a38', 9, 5, 6, 6], [K, 10, 11, 2, 2], [K, 12, 11, 2, 2], [S, 3, 5, 4, 3], ['#37506e', 2, 3, 6, 3], ['#4a6a92', 1, 8, 7, 5], ['#37506e', 1, 11, 7, 2], [K, 2, 13, 2, 2], [K, 5, 13, 2, 2]],
   soldier: [[BR, 12, 0, 1, 15], [ST, 11, 0, 3, 3], [ST2, 4, 1, 5, 3], [S, 5, 4, 3, 2], ['#7d4a38', 3, 6, 7, 6], ['#5c3427', 3, 10, 7, 2], [K, 4, 12, 2, 3], [K, 7, 12, 2, 3], [S, 10, 7, 2, 2]],

@@ -1,5 +1,5 @@
 import type { NoteCode, OfferKind } from '../sim/sim';
-import type { Building, SizeId, WorldType } from '../config';
+import { SITE, type Building, type SiteKind, type SizeId, type WorldType } from '../config';
 
 export const TIER = ['Beklik', 'Xonlik', 'Saltanat', 'Imperiya'];
 export const WORLD: Record<WorldType | 'random', string> = {
@@ -23,6 +23,8 @@ export const NOTE: Record<NoteCode, string> = {
   cityBusy: "Bu bino hozir qurilmaydi.",
   vassals: "Bo'ysungan davlatlar soni to'lgan.",
   postOwn: "Qo'riqchi faqat o'z yeringizga qo'yiladi.",
+  siteNear: "Noyob joyga juda yaqin. Sal naridan joy tanlang.",
+  siteStart: "Noyob joyning ustidan boshlab bo'lmaydi. Uning yonidan joy tanlang.",
   postMax: "Ko'pi bilan 8 ta qo'riqchi qo'yish mumkin. Keraksizini qaytaring.",
 };
 export const BUILD_TEXT: Record<Building, [string, string]> = {
@@ -30,6 +32,19 @@ export const BUILD_TEXT: Record<Building, [string, string]> = {
   market: ['Bozor', "Yo'lda yana bitta karvon, shahar kattaroq bo'ladi"],
   walls: ['Devor', 'Qamalga uch baravar uzoqroq chidaydi'],
   bridge: ["Ko'prik", "Daryo ortida ham odam yashaydi: shahar 30% kattaroq bo'ladi"],
+};
+const pct = (n: number): string => `${Math.round(n * 100)}%`;
+/** Noyob joy: nomi, qisqa foydasi va bir gaplik izohi */
+export const SITE_TEXT: Record<SiteKind, [string, string, string]> = {
+  wonder: ['Osmon minorasi', `hammasi +${pct(SITE.wonder)}`, `Dunyo mo'jizasi: oltin, aholi sig'imi va askar yig'ilishi +${pct(SITE.wonder)}.`],
+  mine: ['Oltin koni', `oltin +${SITE.mine}/s`, `Har soniyada ${SITE.mine} oltin beradi.`],
+  ancient: ['Qadimiy shahar', `aholi joyi +${pct(SITE.ancient)}`, `Davlatingizga ${pct(SITE.ancient)} ko'proq odam sig'adi.`],
+  spring: ['Shifobaxsh buloq', `aholi o'sishi +${pct(SITE.spring)}`, `Aholi ${pct(SITE.spring)} tezroq ko'payadi.`],
+  iron: ['Temir koni', `askar yig'ish +${pct(SITE.iron)}`, `Askar ${pct(SITE.iron)} tezroq to'planadi.`],
+  marble: ['Marmar koni', `qurilish −${pct(SITE.marble)}`, `Shahar va binolar ${pct(SITE.marble)} arzonga tushadi.`],
+  caravan: ['Karvonsaroy', `savdo +${pct(SITE.caravan)}`, `Karvon va kemalar ${pct(SITE.caravan)} ko'p oltin keltiradi.`],
+  fort: ["Qadimiy qal'a", `himoya +${pct(SITE.fort)}`, `Dushman yeringizni ${pct(SITE.fort)} sekinroq oladi va ko'proq askar yo'qotadi.`],
+  horses: ["Arg'umoq yaylovi", `hujum tezligi +${pct(SITE.horses)}`, `Hujumingiz ${pct(SITE.horses)} tezroq siljiydi.`],
 };
 export const BLOCK_TEXT = { small: 'Aholi kam', noSea: 'Dengiz uzoq', noRiver: "Daryo yo'q", has: 'Qurilgan' };
 export const OFFER_TEXT: Record<OfferKind, [string, string]> = {
@@ -51,6 +66,7 @@ export const HELP: [string, string][] = [
   ['Hujum', "Bo'sh yer yoki dushman yerini bosing. Askar chegara bo'ylab siljib, katak-katak oladi."],
   ['Askar ulushi', "Pastdagi qizil chiziqda tayyor askarning necha foizi ketishini tanlang (yoki 1–9, 0 tugmalari)."],
   ["Yana kuch qo'shish", "O'sha yerni yana bosing. Front oxirgi bosilgan tomonga tezroq suriladi."],
+  ['Noyob joylar', "Xaritadagi dumaloq belgilar: oltin koni, qadimiy shahar va boshqalar. Shu joy yeringiz ichida tursa, foydasi doim sizniki, hech narsa qurish kerak emas. Qo'ldan ketsa, foydasi ham ketadi. Raqiblar ham ular uchun kurashadi."],
   ['Dengiz orqali', "Orol yoki narigi qirg'oqni bossangiz, askar kemada boradi."],
   ['Davlat oynasi', "Tinch davlatni bosing yoki istalgan davlatni o'ng tugma bilan bosing (telefonda bosib turing)."],
   ["Qo'riqchi", "Qalqon tugmasini, keyin chegaradagi yeringizni bosing. Tanlangan ulushdagi askar shu yerda turib himoya qiladi. Belgisini bossangiz, kuchaytirish yoki qaytarish mumkin."],

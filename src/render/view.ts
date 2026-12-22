@@ -6,9 +6,11 @@ import type { City } from '../sim/sim';
 import { coastDistance, filled } from '../sim/worldgen';
 import type { Client } from '../worker/client';
 import type { AttackView, Frame, TraderView } from '../worker/protocol';
+import type { Site } from '../sim/sites';
 import { short, uiScale } from '../ui/scale';
+import { SITE_TEXT } from '../ui/uz';
 import { fragment, vertex } from './shader';
-import { Art, TOWN } from './sprites';
+import { Art, PLACE, TOWN } from './sprites';
 
 const CHUNK = 32;
 const NAME_FONT = 'Marcellus', LABEL_FONT = 'Atkinson Hyperlegible Next';
@@ -31,6 +33,7 @@ interface CityPic {
   box: Container; land: Sprite | null; landSig: string; hamlet: Sprite; rim: Sprite; ring: Sprite; core: Sprite; flag: Container; cloth: Sprite; label: BitmapText; count: BitmapText;
   siege: Sprite; pier: Sprite | null; bridge: Sprite | null; c: City; x: number; y: number;
 }
+interface SitePic { medal: Sprite; land: Sprite; name: BitmapText; gain: BitmapText; q: Site; x: number; y: number }
 interface Walker { s: Sprite; x: number; y: number; tx: number; ty: number; seen: number; sea: boolean; owner: number }
 export interface TapInfo { cell: number; x: number; y: number; right: boolean }
 
@@ -44,6 +47,7 @@ export class MapView {
   private markLayer = new Container();
   private townLayer = new Container();
   private cityLayer = new Container();
+  private siteLayer = new Container();
   private unitLayer = new Container();
   private nameLayer = new Container();
   private cityText = new Container();
@@ -61,6 +65,7 @@ export class MapView {
   private boats = new Map<number, { s: Sprite; label: BitmapText; x: number; y: number; tx: number; ty: number; seen: number }>();
   private cities = new Map<number, CityPic>();
   private walkers = new Map<number, Walker>();
+  private sites = new Map<number, SitePic>();
   private marks: Sprite[] = [];
   private posts = new Map<number, { s: Sprite; label: BitmapText }>();
   private flash = 0;
@@ -120,7 +125,7 @@ export class MapView {
     if (this.dead) { this.app.destroy(true); return; }
     host.appendChild(this.app.canvas);
     this.art = new Art();
-    this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.seaLayer, this.walkLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.markLayer, this.fxLayer);
+    this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.seaLayer, this.walkLayer, this.siteLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.markLayer, this.fxLayer);
     this.app.stage.addChild(this.root);
     this.app.stage.eventMode = 'none';
     this.controls(this.app.canvas);
@@ -186,8 +191,8 @@ export class MapView {
   }
 
   private wipe(): void {
-    for (const m of [this.squads, this.boats, this.cities, this.names, this.walkers, this.posts]) m.clear();
-    for (const l of [this.townLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.fxLayer, this.walkLayer, this.markLayer]) l.removeChildren().forEach((c) => c.destroy({ children: true }));
+    for (const m of [this.squads, this.boats, this.cities, this.names, this.walkers, this.posts, this.sites]) m.clear();
+    for (const l of [this.townLayer, this.siteLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.fxLayer, this.walkLayer, this.markLayer]) l.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.fx = [];
     this.marks = [];
     this.crown = null;
@@ -287,6 +292,7 @@ export class MapView {
     if (this.recolor) { this.recolor = false; if (this.client.cities.length) this.setCities(); }
     this.setMarks(f);
     this.setTraders(f.traders);
+    this.setSites(f.sites);
     if (f.roads) this.setRoads();
     this.setSeaLines(f);
     if (f.cities) this.setCities();
@@ -494,6 +500,52 @@ export class MapView {
     if (fresh) this.dropNature();
   }
 
+  /** Noyob joylar: uzoqda medal, yaqinda haqiqiy rasm */
+  private setSites(list: Site[]): void {
+    if (this.client.demo) return;
+    for (const q of list) {
+      let v = this.sites.get(q.cell);
+      if (!v) {
+        const x = (q.cell % this.w) + 0.5, y = Math.floor(q.cell / this.w) + 0.5;
+        v = { medal: new Sprite({ texture: this.art.medals[q.kind][0], anchor: 0.5 }), land: new Sprite({ texture: this.art.place(q.kind), anchor: 0.5 }), name: this.text(0xfff1cc), gain: this.text(0xcdf5b4), q, x, y };
+        v.medal.position.set(x, y);
+        v.land.position.set(x, y);
+        v.land.scale.set(TREE);
+        v.name.text = SITE_TEXT[q.kind][0];
+        v.gain.text = SITE_TEXT[q.kind][1];
+        this.townLayer.addChild(v.land);
+        this.siteLayer.addChild(v.medal);
+        this.cityText.addChild(v.name, v.gain);
+        this.sites.set(q.cell, v);
+        this.dropNature();
+      }
+      v.q = q;
+      v.medal.texture = this.art.medals[q.kind][q.owner && q.owner === this.client.player ? 1 : 0];
+    }
+  }
+
+  /** Joylarni chizadi va yozuvi egallagan to'rtburchaklarni qaytaradi: shahar yozuvi ustiga tushmasin */
+  private updateSites(z: number, close: boolean): number[][] {
+    const Z = this.near, U = this.unit, px = U / z, boxes: number[][] = [], picking = !this.client.frame?.started;
+    for (const v of this.sites.values()) {
+      const mine = v.q.owner > 0 && v.q.owner === this.client.player, big = v.q.kind === 'wonder' ? 1.25 : 1;
+      const size = (Z < 2.4 && !picking ? 0.72 : 1) * big, half = close ? PLACE / 32 : 14 * size * px;
+      v.land.visible = close;
+      v.medal.visible = !close;
+      v.medal.scale.set(size * px * (mine ? 1 + 0.03 * Math.sin(this.time * 2.4) : 1));
+      v.name.visible = picking || Z > 2.8;
+      v.gain.visible = picking || Z > 3.4;
+      const top = v.y + half + 6 * px, k = ((picking ? 10.5 : 11.5) / LABEL) * px;
+      v.name.scale.set(k);
+      v.gain.scale.set(k * 0.95);
+      v.name.position.set(v.x, top);
+      v.gain.position.set(v.x, top + 12 * px);
+      const wide = v.name.visible ? Math.max(v.name.width, v.gain.width) / 2 : half;
+      boxes.push([v.x - Math.max(half, wide), v.y - half, v.x + Math.max(half, wide), v.name.visible ? top + 18 * px : v.y + half]);
+    }
+    return boxes;
+  }
+
   private setNames(): void {
     const count = new Map<number, number>();
     const { labels, nations, live } = this.client;
@@ -575,7 +627,7 @@ export class MapView {
   private chunk(cx: number, cy: number): Container {
     const box = new Container({ isRenderGroup: false });
     const wd = this.client.world!, t = wd.terrain, { w, h } = this;
-    const near = this.client.cities.filter((c) => Math.abs((c.cell % w) - (cx + 0.5) * CHUNK) < 32 && Math.abs(Math.floor(c.cell / w) - (cy + 0.5) * CHUNK) < 32);
+    const near = [...this.client.cities, ...(this.client.frame?.sites ?? [])].filter((c) => Math.abs((c.cell % w) - (cx + 0.5) * CHUNK) < 32 && Math.abs(Math.floor(c.cell / w) - (cy + 0.5) * CHUNK) < 32);
     const put = (tex: Texture, x: number, y: number) => {
       const s = new Sprite(tex);
       s.anchor.set(0.5, 0.8);
@@ -686,7 +738,7 @@ export class MapView {
     const war = new Set(this.client.frame?.wars.map((w) => w.foe)), sw = this.app.screen.width / 2 / z + 8, sh = this.app.screen.height / 2 / z + 8;
     let made = 0;
     this.townLayer.visible = close;
-    const boxes: number[][] = [], idle = this.client.demo;
+    const boxes = this.updateSites(z, close), idle = this.client.demo;
     const rank = (c: City) => (c.owner === this.client.player ? 0 : war.has(c.owner) ? 1 : lordOf(c.owner) === this.client.player ? 2 : 3) * 2 + (c.capital ? 0 : 1);
     for (const v of [...this.cities.values()].sort((a, b) => rank(a.c) - rank(b.c) || b.c.pop - a.c.pop)) {
       const c = v.c, siege = !c.ruin && now - c.hit < 6, foe = war.has(c.owner), inView = Math.abs(v.x - this.cam.x) < sw && Math.abs(v.y - this.cam.y) < sh;

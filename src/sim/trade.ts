@@ -51,11 +51,14 @@ export function blocked(c: City, what: Building): 'has' | 'small' | 'noSea' | 'n
   return c.pop < BUILD[what].pop ? 'small' : null;
 }
 
+export const buildPrice = (sim: Sim, owner: number, what: Building): number => Math.round(BUILD[what].price * sim.perk(owner).price);
+
 export function build(sim: Sim, c: City, what: Building): NoteCode | null {
   const n = sim.s.nations[c.owner];
   if (c.ruin || blocked(c, what)) return 'cityBusy';
-  if (n.gold < BUILD[what].price) return 'poor';
-  n.gold -= BUILD[what].price;
+  const price = buildPrice(sim, c.owner, what);
+  if (n.gold < price) return 'poor';
+  n.gold -= price;
   c.b[what] = sim.time + BUILD[what].time;
   return null;
 }
@@ -214,7 +217,8 @@ export function stepTrade(sim: Sim): void {
   }
 }
 
-function earn(sim: Sim, c: City, gold: number): void {
+function earn(sim: Sim, c: City, base: number): void {
+  const gold = Math.round(base * sim.perk(c.owner).trade);
   sim.s.nations[c.owner].gold += gold;
   if (c.owner === sim.s.player) sim.events.push({ k: 'trade', cell: c.cell, gold });
 }
@@ -230,10 +234,11 @@ export interface CityView {
 export function cityView(sim: Sim, c: City): CityView {
   const now = sim.time, s = sim.s, mine = s.traders.filter((t) => t.from === c.cell);
   let perSec = 0;
+  const more = sim.perk(c.owner).trade;
   const routes = mine.map((t) => {
     const len = s.roads[t.road].path.length, q = s.cities.find((k) => k.cell === t.to);
-    perSec += t.gold / ((2 * len) / (t.sea ? TRADE.ship : TRADE.caravan) + TRADE.rest);
-    return { name: q?.name ?? '', owner: q?.owner ?? 0, gold: t.gold, len, sea: t.sea, back: t.back, road: t.road };
+    perSec += (t.gold * more) / ((2 * len) / (t.sea ? TRADE.ship : TRADE.caravan) + TRADE.rest);
+    return { name: q?.name ?? '', owner: q?.owner ?? 0, gold: Math.round(t.gold * more), len, sea: t.sea, back: t.back, road: t.road };
   });
   const links = traffic(sim).get(c.cell) ?? 0, w = sim.w;
   const none = dead.get(sim), shut = (q: City) => none?.has(pair(c, q, false));

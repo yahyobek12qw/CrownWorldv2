@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../src/sim/worldgen';
 import { holdOf, Sim, type SimOptions } from '../src/sim/sim';
-import { build } from '../src/sim/trade';
+import { build, buildPrice } from '../src/sim/trade';
+import { placeSites } from '../src/sim/sites';
+import { SITE, SITE_COUNT, type SiteKind } from '../src/config';
 
 const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficulty: 1, name: 'Men', color: 0xffffff };
 const world = generateWorld(opt.seed, opt.size, opt.type);
@@ -20,6 +22,7 @@ function duel(mine: number, theirs: number) {
   s.world.sea.fill(0);
   for (const n of s.s.nations) if (n.id > 3) n.alive = false;
   s.s.cities = [];
+  s.s.sites = [];
   const own = s as unknown as { fort: Uint8Array; core: Map<number, unknown> };
   own.fort.fill(0);
   own.core.clear();
@@ -287,5 +290,72 @@ describe("o'yin", () => {
     s.attack(a.id, b.id, 20, 150 * s.w + 300);
     run(s, 130);
     expect(s.warOf(a.id, b.id)).toBeUndefined();
+  });
+
+  it("noyob joylar urug'dan topiladi: quruqlikda, davlat boshlanadigan joydan narida, mo'jiza bitta", () => {
+    for (const type of ['continent', 'archipelago', 'ring'] as const) {
+      const w = type === 'continent' ? world : generateWorld('joy', 'S', type), a = placeSites(w), gap = (p: number, q: number) => Math.hypot((p % w.w) - (q % w.w), Math.floor(p / w.w) - Math.floor(q / w.w));
+      expect(placeSites(w)).toEqual(a);
+      expect(a.length).toBe(SITE_COUNT.S);
+      expect(a.filter((q) => q.kind === 'wonder').length).toBe(1);
+      for (const q of a) {
+        expect(w.terrain[q.cell]).toBeGreaterThan(0);
+        for (const c of w.realmStarts) expect(gap(c, q.cell)).toBeGreaterThan(20);
+        for (const o of a) if (o !== q) expect(gap(o.cell, q.cell)).toBeGreaterThan(14);
+      }
+    }
+  });
+
+  it("noyob joy foydasi yeri kimda bo'lsa, o'shaniki, qo'ldan ketsa yo'qoladi", () => {
+    const { s, a, b } = duel(20000, 1000);
+    const near = 150 * s.w + 303, put = (kind: SiteKind, x: number) => s.s.sites.push({ cell: 150 * s.w + x, kind, owner: 0 });
+    put('mine', 303); put('marble', 330); put('ancient', 250);
+    s.s.player = a.id;
+    const cap = a.cap;
+    run(s, 3);
+    expect(b.income - a.income).toBeCloseTo(SITE.mine, 0);
+    expect(buildPrice(s, b.id, 'market')).toBe(800);
+    expect(a.cap / cap).toBeCloseTo(1 + SITE.ancient, 2);
+    s.events = [];
+    a.human = true;
+    s.command({ t: 'attack', cell: near, share: 1 });
+    let t = 0;
+    while (s.s.sites[0].owner !== a.id && t++ < 300) s.step();
+    expect(s.events.some((e) => e.k === 'site' && e.kind === 'mine' && e.by === a.id && e.from === b.id)).toBe(true);
+    s.step();
+    expect(a.income - b.income).toBeGreaterThan(SITE.mine * 0.8);
+    a.gold = 1e5;
+    expect(s.found(a, 150 * s.w + 254)).toBe('siteNear');
+  });
+
+  it("qadimiy qal'a himoyani, yaylov hujumni kuchaytiradi", () => {
+    const taken = (kind: SiteKind | null, x: number) => {
+      const { s, a, b } = duel(16000, 9000);
+      if (kind) s.s.sites.push({ cell: 150 * s.w + x, kind, owner: 0 });
+      run(s, 1);
+      const q = s.attack(a.id, b.id, 16000, 150 * s.w + 320);
+      a.ready = 0;
+      run(s, 12);
+      return q.taken;
+    };
+    const plain = taken(null, 0);
+    expect(taken('fort', 390)).toBeLessThan(plain * 0.95);
+    expect(taken('horses', 210)).toBeGreaterThan(plain * 1.05);
+  });
+
+  it("v0.9 saqlovi ochiladi: noyob joylar qo'shiladi, shahar ustiga tushmaydi va egasi darhol ma'lum", () => {
+    const a = fresh();
+    a.command({ t: 'start', cell: freeCell(a) });
+    run(a, 120);
+    const old = structuredClone(a.s) as Partial<typeof a.s> & typeof a.s;
+    delete (old as Partial<typeof a.s>).sites;
+    const c = new Sim(world, opt, old);
+    expect(c.s.sites.length).toBe(SITE_COUNT.S);
+    for (const q of c.s.sites) {
+      expect(q.owner).toBe(c.s.owner[q.cell]);
+      for (const t of c.s.cities) expect(c.gap(t.cell, q.cell)).toBeGreaterThanOrEqual(SITE.clear);
+    }
+    run(c, 20);
+    expect(c.s.nations[c.s.player].alive).toBe(true);
   });
 });

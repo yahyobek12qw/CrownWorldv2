@@ -94,6 +94,26 @@ export const WAR = {
 /** Qo'riqchi: chegarada turadigan qo'shin. bonus: himoyada oddiy askardan necha baravar kuchli */
 export const POST = { radius: 15, max: 8, merge: 7, bonus: 2.8, width: 24 };
 
+/**
+ * Noyob joylar. Har turda bitta foyda bor, katak kimning yerida bo'lsa, foydasi o'shaniki.
+ * clear: shahar bundan yaqin qurilmaydi. start: o'yinchi bundan yaqindan boshlamaydi.
+ */
+export const SITE_KINDS = ['wonder', 'mine', 'ancient', 'spring', 'iron', 'marble', 'caravan', 'fort', 'horses'] as const;
+export type SiteKind = (typeof SITE_KINDS)[number];
+export const SITE_COUNT: Record<SizeId, number> = { S: 6, M: 10, L: 14 };
+export const SITE = {
+  clear: 9, start: 16,
+  mine: 4, // oltin / soniya
+  ancient: 0.15, // aholi sig'imi
+  spring: 0.25, // aholi o'sishi
+  iron: 0.3, // askar yig'ilishi
+  marble: 0.2, // shahar va bino narxi
+  caravan: 0.3, // savdo foydasi
+  fort: 0.25, // himoya
+  horses: 0.2, // hujum tezligi
+  wonder: 0.1, // oltin, aholi sig'imi va askar yig'ilishi
+};
+
 /** Bo'ysundirish shartlari */
 export const VASSAL = { tribute: 0.3, service: 0.05, max: 5 };
 
