@@ -7,7 +7,7 @@ import { Client } from '../worker/client';
 import type { City } from '../sim/sim';
 import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, PostCard, tierOf, Toasts, useEscape, Wars } from './Hud';
 import { Panel, Pennant } from './bits';
-import { Menu } from './Menu';
+import { Menu, VERSION } from './Menu';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
 
 const client = new Client();
@@ -207,6 +207,25 @@ export function App() {
     setHelp(false);
     if (open) { oldSpeed.current = client.frame?.speed || 1; client.speed(0); } else client.speed(oldSpeed.current);
   };
+  // O'yin ochiq turgan sahifa o'zi yangilanmaydi: serverda yangi versiya chiqsa, shuni aytamiz
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    const mine = document.querySelector<HTMLScriptElement>('script[type=module][src*="/assets/"]')?.getAttribute('src');
+    if (!mine) return;
+    const look = () => {
+      if (document.hidden) return;
+      fetch('/', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((t) => { const now = t.match(/src="(\/assets\/index-[^"]+\.js)"/)?.[1]; if (now && now !== mine) setStale(true); }).catch(() => { /* internet yo'q */ });
+    };
+    look();
+    const t = setInterval(look, 120000);
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', look); };
+  }, []);
+  const refresh = () => {
+    if (!started || client.demo || client.frame?.over) { location.reload(); return; }
+    client.onSaved = () => location.reload();
+    client.save('auto');
+  };
   const toMenu = () => {
     if (started && !client.frame?.over) client.save('auto');
     setPhase('menu'); setPause(false); setEnd(null); setCard(null); setBuilding(false);
@@ -251,7 +270,7 @@ export function App() {
             <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-saqlash</button>)}</div>
             <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
             <button onClick={toMenu}>O'yindan chiqish</button>
-            <small>Xarita urug'i: <b>{client.world?.seed}</b></small>
+            <small>Xarita urug'i: <b>{client.world?.seed}</b>, versiya {VERSION}</small>
           </>}
         </Panel>}{started && <Offers client={client} />}</div>
         {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} posting={posting} setPosting={setPosting} go={go} ruins={ruins.length} onRuins={nextRuin} />}
@@ -270,6 +289,7 @@ export function App() {
         <button className="gold" onClick={toMenu}>Yangi o'yin</button>
         <button onClick={() => { setEnd(null); client.speed(1); }}>Kuzatishda davom etish</button>
       </Panel></div>}
+      {stale && <div className="fresh"><span>O'yinning yangi versiyasi chiqdi</span><button className="gold" onClick={refresh}>{started ? 'Saqlab yangilash' : 'Yangilash'}</button></div>}
       <Toasts list={toasts} />
       </div>
       {client.error && <div className="fatal"><b>Xato yuz berdi.</b> {client.error.slice(0, 300)} <button onClick={() => location.reload()}>Qayta yuklash</button></div>}

@@ -57,7 +57,7 @@ export const HELP: [string, string][] = [
   ['Ogohlantirish', "Raqib hujumdan oldin qo'shin to'playdi: qizil belgi va vaqt chiqadi. Shu paytda qo'riqchi qo'ying, shartnoma taklif qiling yoki kuch to'plang. Kuchingiz yetarli bo'lsa, u fikridan qaytadi."],
   ['Ranglar', "Yashil siz (yoki o'zingiz tanlagan rang), qizil dushman, to'q sariq hujumga tayyorlanayotgan, ko'k ittifoqchi, och rang betaraf. Menyuda hamma davlatni o'z rangida ko'rsatish mumkin."],
   ['Shahar', "Pastdagi uy tugmasini, keyin o'z yeringizni bosing. Shahar aholi sig'imi va oltin beradi. Shaharni bossangiz, bozor, port, devor qurish oynasi ochiladi."],
-  ['Savdo', "Karvon va savdo kemalari shaharlar orasida o'zi yuradi, qaytganda oltin olib keladi. Yangi shahar avval eng yaqin shahringizga yo'l oladi, har savdo yo'li shaharni tezroq o'stiradi. Urushda ular to'xtaydi."],
+  ['Savdo', "Karvon va savdo kemalari shaharlar orasida o'zi yuradi, qaytganda oltin olib keladi. Yangi shahar qurilishi bilan eng yaqin shahringizga yo'l oladi, har savdo yo'li shaharni tezroq o'stiradi. Urushda ular to'xtaydi."],
   ['Qamal', "Shahar devori yiqilguncha olinmaydi. Kichik shahar bosib olinsa, xarobaga aylanadi: uni tiklash mumkin."],
   ["Bo'ysundirish", "Kuchsiz davlatdan bo'ysunishni talab qiling: yerini olmasdan oltin va askar olasiz. Uning yeri g'alabaga ham hisoblanadi."],
   ['Yer turi', "O'rmon, botqoq, tog' va daryodan o'tish qimmatroq. Shahar atrofi kuchli himoyalangan."],

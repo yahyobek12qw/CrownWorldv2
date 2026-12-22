@@ -31,6 +31,7 @@ export class Client {
 
   onWorld: () => void = () => {};
   onBegin: () => void = () => {};
+  onSaved: () => void = () => {};
   onFrame: (f: Frame) => void = () => {};
   private eventSubs = new Set<(e: SimEvent) => void>();
   private subs = new Set<() => void>();
@@ -127,7 +128,7 @@ export class Client {
         this.lastUi = now;
         break;
       }
-      case 'saved': void putSave(m.slot, m.state).then(() => this.emit(), (e) => { this.error = String(e); this.emit(); }); return;
+      case 'saved': void putSave(m.slot, m.state).then(() => { this.onSaved(); this.emit(); }, (e) => { this.error = String(e); this.emit(); }); return;
       case 'error': this.error = m.text; this.busy = false; console.error(m.text); break;
     }
     this.emit();

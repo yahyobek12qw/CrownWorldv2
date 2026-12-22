@@ -15,6 +15,8 @@ export const newSeed = (): string => {
 };
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
+export const VERSION = '0.9';
+
 export const paint = (hue: number, shade: number): number =>
   shade < 0.5 ? hsl(hue / 360, 0.42 + shade * 0.4, 0.9 - shade * 0.92) : hsl(hue / 360, 0.62 - (shade - 0.5) * 0.3, 0.44 - (shade - 0.5) * 0.6);
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -71,7 +73,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
   return (
     <>
       <aside className="menu">
-        <div className="brand"><h1>CrownWorld</h1><em>Sinov</em><small>v0.8</small></div>
+        <div className="brand"><h1>CrownWorld</h1><em>Sinov</em><small>v{VERSION}</small></div>
         <nav>{([['new', "Yangi o'yin"], ['saves', 'Saqlanganlar'], ['help', "Qo'llanma"]] as const).map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</nav>
         {tab === 'help' ? <Help /> : tab === 'saves' ? (saves.length ? saves.map((s) => <Saved key={s.slot} s={s} open={play(s)} />) : <p className="note">Hali saqlangan o'yin yo'q. O'yin o'zi har 45 soniyada saqlanadi.</p>) : <>
           <p className="lead">Har safar yangi xarita: hech qachon takrorlanmaydi</p>

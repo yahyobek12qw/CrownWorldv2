@@ -107,13 +107,15 @@ function findPath(sim: Sim, from: number, to: number, sea: boolean): number[] | 
   return path.reverse();
 }
 
+const pair = (a: City, b: City, sea: boolean): string => `${Math.min(a.cell, b.cell)}-${Math.max(a.cell, b.cell)}-${sea}`;
+
 function roadOf(sim: Sim, a: City, b: City, sea: boolean): number {
   const lo = a.cell < b.cell ? a : b, hi = lo === a ? b : a, s = sim.s;
   const at = s.roads.findIndex((r) => r.a === lo.cell && r.b === hi.cell && r.sea === sea);
   if (at >= 0) return at;
   let none = dead.get(sim);
   if (!none) dead.set(sim, (none = new Set()));
-  const key = `${lo.cell}-${hi.cell}-${sea}`;
+  const key = pair(a, b, sea);
   if (none.has(key)) return -1;
   const path = findPath(sim, sea ? lo.sea : lo.cell, sea ? hi.sea : hi.cell, sea);
   if (!path || (!sea && path.length > TRADE.reach * 1.7)) { none.add(key); return -1; }
@@ -125,6 +127,27 @@ const payOf = (a: City, b: City, len: number, sea: boolean): number =>
   Math.round((TRADE.base + Math.min(len, 170) * TRADE.perCell + (a.pop + b.pop) * TRADE.perPop) * (sea ? 1.25 : 1));
 
 export const partner = (sim: Sim, a: City, b: City): boolean => b !== a && !b.ruin && !sim.warOf(a.owner, b.owner);
+
+/**
+ * Yangi shahar karvonni kutmaydi: yo'l eng yaqin o'z shahriga darhol ochiladi (urush va qamalda ham),
+ * o'z shahri yetib bo'lmas joyda bo'lsa, urushda bo'lmagan qo'shni shaharga. Bir chaqiriqda ko'pi bilan bitta qidiruv.
+ */
+function link(sim: Sim): void {
+  const { s, w } = sim, linked = new Set<number>();
+  for (const r of s.roads) if (!r.sea) { linked.add(r.a); linked.add(r.b); }
+  const none = dead.get(sim), bare = s.cities.filter((c) => !c.ruin && !linked.has(c.cell));
+  // O'yinchi kutib qolmasin: eski saqlovda yo'lsiz shaharlar ko'p bo'lishi mumkin
+  for (const c of bare.sort((a, b) => Number(b.owner === s.player) - Number(a.owner === s.player))) {
+    let best: City | null = null, least = Infinity;
+    for (const q of s.cities) {
+      if (!partner(sim, c, q) || none?.has(pair(c, q, false))) continue;
+      const d = Math.hypot((q.cell % w) - (c.cell % w), ((q.cell / w) | 0) - ((c.cell / w) | 0));
+      const v = d + (q.owner === c.owner ? 0 : 1000);
+      if (d <= TRADE.reach && v < least) { least = v; best = q; }
+    }
+    if (best) { roadOf(sim, c, best, false); return; }
+  }
+}
 
 /** Yo'lsiz shahar avval yaqin o'z shahriga ulanadi. Keyin eng foydali shaharni tanlaydi, bir xil shaharga ikki karvon yubormaslikka harakat qiladi */
 function dispatch(sim: Sim, c: City, sea: boolean): boolean {
@@ -171,6 +194,7 @@ export function stepTrade(sim: Sim): void {
   }
   if (gone.size) s.traders = s.traders.filter((t) => !gone.has(t));
   if (s.tick % 5) return;
+  link(sim);
   // Navbat adolatli: yo'lsiz shahar birinchi, keyin eng uzoq kutgani. Ro'yxat tartibida yurilsa, yangi shaharlarga navbat yetmaydi
   const due: { c: City; land: number; sea: boolean; bare: number }[] = [], linked = new Set(s.roads.flatMap((r) => [r.a, r.b]));
   const out = new Map<number, [number, number]>();
@@ -200,7 +224,7 @@ function earn(sim: Sim, c: City, gold: number): void {
 export interface CityView {
   cell: number; land: number; landMax: number; sea: number; seaMax: number; perSec: number; ports: number;
   /** kirib-chiqadigan yo'llar, o'sish tezlashuvi, karvon chiqishiga qolgan vaqt, karvon yetadigan shaharlar */
-  links: number; boost: number; wait: number; near: number;
+  road: boolean; links: number; boost: number; wait: number; near: number;
   routes: { name: string; owner: number; gold: number; len: number; sea: boolean; back: boolean; road: number }[];
 }
 export function cityView(sim: Sim, c: City): CityView {
@@ -212,10 +236,10 @@ export function cityView(sim: Sim, c: City): CityView {
     return { name: q?.name ?? '', owner: q?.owner ?? 0, gold: t.gold, len, sea: t.sea, back: t.back, road: t.road };
   });
   const links = traffic(sim).get(c.cell) ?? 0, w = sim.w;
-  const none = dead.get(sim), shut = (q: City) => none?.has(`${Math.min(c.cell, q.cell)}-${Math.max(c.cell, q.cell)}-false`);
+  const none = dead.get(sim), shut = (q: City) => none?.has(pair(c, q, false));
   const near = s.cities.filter((q) => partner(sim, c, q) && !shut(q) && Math.hypot((q.cell % w) - (c.cell % w), ((q.cell / w) | 0) - ((c.cell / w) | 0)) <= TRADE.reach).length;
   return {
-    links, boost: boost(links), wait: Math.max(0, c.next - now), near,
+    road: s.roads.some((r) => !r.sea && (r.a === c.cell || r.b === c.cell)), links, boost: boost(links), wait: Math.max(0, c.next - now), near,
     cell: c.cell, land: mine.filter((t) => !t.sea).length, landMax: caravans(c, now), sea: mine.filter((t) => t.sea).length, seaMax: ships(c, now),
     perSec, ports: s.cities.filter((q) => partner(sim, c, q) && ships(q, now)).length, routes,
   };

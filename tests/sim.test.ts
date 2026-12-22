@@ -209,6 +209,18 @@ describe("o'yin", () => {
     expect(c.pop / was).toBeGreaterThan(s.s.cities[0].pop / old);
   });
 
+  it("yangi shahar karvonni kutmay, qirg'oqda va qamalda ham darhol yo'l oladi", () => {
+    const { s, a } = duel(1000, 1000);
+    a.gold = 1e9;
+    s.found(a, 150 * s.w + 220);
+    run(s, 5);
+    const cell = 150 * s.w + 280;
+    s.found(a, cell);
+    Object.assign(s.s.cities.find((c) => c.cell === cell)!, { next: 1e9, hit: s.time, sea: cell, b: { port: 0 } });
+    run(s, 2);
+    expect(s.s.roads.some((r) => !r.sea && (r.a === cell || r.b === cell))).toBe(true);
+  });
+
   it("bo'ysungan davlat o'lpon to'laydi, unga hujum qilib bo'lmaydi, mustaqillik urush ochadi", () => {
     const { s, a, b } = duel(20000, 500);
     s.attack(2, 3, 3000, 150 * s.w + 320);
