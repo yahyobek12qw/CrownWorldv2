@@ -11,7 +11,7 @@ import { freshSeed, remember } from './seed';
 import { clock, DIFF, SIZE } from './uz';
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
-export const VERSION = '1.1';
+export const VERSION = '1.2';
 
 export const paint = (hue: number, shade: number): number =>
   shade < 0.5 ? hsl(hue / 360, 0.42 + shade * 0.4, 0.9 - shade * 0.92) : hsl(hue / 360, 0.62 - (shade - 0.5) * 0.3, 0.44 - (shade - 0.5) * 0.6);

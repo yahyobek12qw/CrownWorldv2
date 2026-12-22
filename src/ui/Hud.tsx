@@ -7,7 +7,8 @@ import { TONE, type Client } from '../worker/client';
 import type { MapView } from '../render/view';
 import { Fold, Icon, Panel, Pennant, Shield } from './bits';
 import { full, short } from './scale';
-import { ASK_BLOCK, BLOCK_TEXT, BUILD_TEXT, clock, HELP, NOTE, OFFER_TERMS, OFFER_TEXT, TIER } from './uz';
+import type { Site } from '../sim/sites';
+import { ASK_BLOCK, BLOCK_TEXT, BUILD_TEXT, clock, HELP, NOTE, OFFER_TERMS, OFFER_TEXT, SITE_TEXT, TIER } from './uz';
 
 /** Davlat bilan munosabat: yozuvi va ohangi */
 export function relation(client: Client, id: number): [string, string] {
@@ -76,6 +77,32 @@ export function Board({ client, focus }: { client: Client; focus: (n: number) =>
       </>}
     </Panel>
   );
+}
+
+/** Noyob joylarimiz va foydasi. Pastida keyingi maqsad: bizga eng yaqin turgan begona joy */
+export function Places({ client, go }: { client: Client; go: (cell: number) => void }) {
+  const [open, setOpen] = useState(() => window.innerWidth > 700);
+  const f = client.frame, me = client.player, w = client.world?.w ?? 1;
+  if (!f?.sites.length || !client.live[me]?.alive) return null;
+  const mine = f.sites.filter((q) => q.owner === me), l = client.labels.find((q) => q.n === me);
+  const far = (q: Site) => (l ? Math.hypot((q.cell % w) - l.x, Math.floor(q.cell / w) - l.y) : 0);
+  const next = f.sites.filter((q) => q.owner !== me).sort((a, b) => far(a) - far(b))[0];
+  const row = (q: Site, goal: boolean) => (
+    <button key={q.cell} className={goal ? 'goal' : ''} onClick={() => go(q.cell)} title={SITE_TEXT[q.kind][2]}>
+      <Icon n={q.kind} size={16} /><b>{SITE_TEXT[q.kind][0]}</b><span>{SITE_TEXT[q.kind][1]}</span>
+    </button>
+  );
+  return (
+    <Panel title={<><Icon n="wonder" size={14} /> Noyob joylar <small>{mine.length} / {f.sites.length}</small></>} className="places" open={open} onFold={() => setOpen(!open)}>
+      {mine.length > 0 && <div className="own">{mine.map((q) => row(q, false))}</div>}
+      {next && <><small className="next">Eng yaqini{next.owner ? `, egasi ${client.nations[next.owner].name}` : ', hozir egasiz'}</small>{row(next, true)}</>}
+    </Panel>
+  );
+}
+
+/** Oynadagi bir qator: shu yerda qanday noyob joy bor */
+function SiteLine({ q }: { q: Site }) {
+  return <p className="site"><Icon n={q.kind} size={22} /><span><b>{SITE_TEXT[q.kind][0]}</b><small>{SITE_TEXT[q.kind][2]}</small></span></p>;
 }
 
 export function Wars({ client, focus }: { client: Client; focus: (n: number) => void }) {
@@ -207,7 +234,7 @@ export function Bar({ client, share, setShare, building, setBuilding, posting, s
     <div className="bottom">
       <div className="orders">
         {plots.map((p) => (
-          <span key={`p${p.from}`} className="order plot"><button onClick={() => go(p.cell % client.world!.w, Math.floor(p.cell / client.world!.w))} title={p.sea ? 'Dengizdan hujumga tayyorlanmoqda' : "Chegarada qo'shin to'playapti"}><Icon n="alarm" size={12} /> {client.nations[p.from].name} hujumga tayyor: <em>{clock(p.left)}</em></button>
+          <span key={`p${p.from}`} className="order plot"><button onClick={() => go(p.cell % client.world!.w, Math.floor(p.cell / client.world!.w))} title={p.site ? `Maqsadi: ${SITE_TEXT[p.site][0]}` : p.sea ? 'Dengizdan hujumga tayyorlanmoqda' : "Chegarada qo'shin to'playapti"}><Icon n="alarm" size={12} />{p.site && <Icon n={p.site} size={14} />} {client.nations[p.from].name} hujumga tayyor: <em>{clock(p.left)}</em></button>
             {client.owner[p.cell] === client.player && me.ready * share >= 10 && <button className="guard" onClick={() => client.cmd({ t: 'post', cell: p.cell, share })} title={`${short(me.ready * share)} askarni shu yerga qo'yish`}>Himoyalash</button>}</span>
         ))}
         {raids.map((a) => <span key={a.id} className="order raid" title="Sizga hujum qilmoqda"><button onClick={() => go(a.x, a.y)}><Icon n="keep" size={12} /> <b>{short(a.troops)}</b> <Pennant color={client.shade(a.from)} w={7} h={10} /> {client.nations[a.from].name}</button></span>)}
@@ -278,6 +305,7 @@ export function NationCard({ client, id, cell, share, close }: { client: Client;
   const noFleet = look?.fleet ? FLEET_WHY[look.fleet] ?? NOTE[look.fleet] : few ? 'Askar yetarli emas' : '';
   return (
     <Panel className="card nation" title={<><Pennant color={client.shade(id)} w={12} h={17} /> <b>{info.name}</b><small className={tone}>{rel}</small></>} onClose={close}>
+      {f.sites.filter((q) => q.owner === id).sort((a, b) => Number(b.cell === cell) - Number(a.cell === cell)).slice(0, 2).map((q) => <SiteLine key={q.cell} q={q} />)}
       {bound ? <>
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}
         {!vassal && <button className="act danger" onClick={act(() => client.cmd({ t: 'break', to: id }))}><Icon n="sword" size={18} /><b>Mustaqillik e'lon qilish</b><small>Urush</small></button>}
@@ -304,11 +332,12 @@ const ASK_TERMS: Partial<Record<OfferKind, string[]>> = {
 
 /** Egasiz yer ustida o'ng tugma: hujum yoki kema */
 export function LandCard({ client, cell, share, close }: { client: Client; cell: number; share: number; close: () => void }) {
-  const me = client.live[client.player], troops = me ? me.ready * share : 0;
+  const me = client.live[client.player], troops = me ? me.ready * share : 0, site = client.frame?.sites.find((q) => q.cell === cell);
   const send = (t: 'attack' | 'fleet') => () => { client.cmd({ t, cell, share }); close(); };
   const count = <small>{troops < 10 ? 'Askar yetarli emas' : <><Icon n="soldier" size={11} /> {short(troops)}</>}</small>;
   return (
     <Panel className="card nation" title={<b>Egasiz yer</b>} onClose={close}>
+      {site && <SiteLine q={site} />}
       <button className="act" disabled={troops < 10} onClick={send('attack')}><Icon n="sword" size={18} /><b>Egallash</b>{count}</button>
       <button className="act" disabled={troops < 10} onClick={send('fleet')}><Icon n="ship" size={18} /><b>Kema yuborish</b>{count}</button>
     </Panel>
@@ -317,10 +346,11 @@ export function LandCard({ client, cell, share, close }: { client: Client; cell:
 
 /** O'z yerimiz: qo'riqchi qo'yish, kuchaytirish yoki qaytarish */
 export function PostCard({ client, cell, id, share, close }: { client: Client; cell: number; id: number; share: number; close: () => void }) {
-  const p = client.frame?.posts.find((q) => q.id === id), me = client.live[client.player], troops = me ? me.ready * share : 0;
+  const p = client.frame?.posts.find((q) => q.id === id), me = client.live[client.player], troops = me ? me.ready * share : 0, site = client.frame?.sites.find((q) => q.cell === cell);
   const act = (f: () => void) => () => { f(); close(); };
   return (
     <Panel className="card nation" title={<><Icon n="guard" size={15} /> <b>{p ? "Qo'riqchi" : 'Sizning yeringiz'}</b>{p && <small>{short(p.troops)} askar</small>}</>} onClose={close}>
+      {site && <SiteLine q={site} />}
       <button className="act" disabled={troops < 10} onClick={act(() => client.cmd({ t: 'post', cell: p?.cell ?? cell, share }))}><Icon n="guard" size={18} /><b>{p ? 'Kuchaytirish' : "Qo'riqchi qo'yish"}</b><small>{troops < 10 ? 'Askar yetarli emas' : <><Icon n="soldier" size={11} /> {short(troops)}</>}</small></button>
       {p && <button className="act" onClick={act(() => client.cmd({ t: 'unpost', id }))}><Icon n="back" size={18} /><b>Askarni qaytarish</b><small><Icon n="soldier" size={11} /> {short(p.troops)}</small></button>}
       <p className="note">Atrofidagi 15 katakni qo'riqlaydi. Dushman bu yerda ancha sekin siljiydi va ko'p askar yo'qotadi.</p>
@@ -351,6 +381,11 @@ export function MiniMap({ client, view }: { client: Client; view: () => MapView 
       g.drawImage(back, 0, 0);
       const k = W / client.world.w, r = view()?.window();
       if (r) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(r[0] * k, r[1] * k, r[2] * k, r[3] * k); }
+      for (const q of client.frame.sites) {
+        const x = (q.cell % client.world.w) * k, y = Math.floor(q.cell / client.world.w) * k;
+        const r = q.owner === client.player ? 3.5 : 2.5;
+        g.fillStyle = '#1c1712'; g.fillRect(x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2); g.fillStyle = q.owner === client.player ? '#ffe34d' : '#e8952a'; g.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
       if (n % 8 < 4) for (const p of client.frame.plots) { g.fillStyle = '#ff5a3c'; g.beginPath(); g.arc((p.cell % client.world.w) * k, Math.floor(p.cell / client.world.w) * k, 4, 0, 7); g.fill(); }
     };
     draw();
@@ -379,7 +414,7 @@ export function CityCard({ client, city, close, onTrade }: { client: Client; cit
   if (c.ruin) return (
     <Panel className="card town" title={title} onClose={close}>
       <p className="note">Shahar urushda vayron bo'lgan. Tiklansa, yangi qishloqdan boshlanadi.</p>
-      <button className="gold" disabled={me.gold < CITY.rebuild} onClick={() => { client.cmd({ t: 'rebuild', cell: c.cell }); close(); }}>Tiklash: {CITY.rebuild} oltin</button>
+      <button className="gold" disabled={me.gold < Math.round(CITY.rebuild * f.cheap)} onClick={() => { client.cmd({ t: 'rebuild', cell: c.cell }); close(); }}>Tiklash: {Math.round(CITY.rebuild * f.cheap)} oltin</button>
     </Panel>
   );
   return (
@@ -401,7 +436,7 @@ export function CityCard({ client, city, close, onTrade }: { client: Client; cit
             <span><b>{BUILD_TEXT[b][0]}</b><small>{why === 'small' ? `${short(BUILD[b].pop)} aholi kerak` : BUILD_TEXT[b][1]}{b === 'port' && v && !why && !done ? `. ${v.ports ? `${v.ports} ta portga yo'l bor` : "Hali boshqa port yo'q"}` : ''}</small>
 </span>
             {done ? <em className="pill good">Tayyor</em> : busy ? <em className="pill good">{clock(at - f.time)}</em> : why ? <em className="pill line">{BLOCK_TEXT[why]}</em>
-              : <button className="gold" disabled={me.gold < BUILD[b].price} onClick={() => client.cmd({ t: 'build', cell: c.cell, what: b })}><Icon n="gold" size={11} /> {full(BUILD[b].price)}</button>}
+              : <button className="gold" disabled={me.gold < Math.round(BUILD[b].price * f.cheap)} onClick={() => client.cmd({ t: 'build', cell: c.cell, what: b })}><Icon n="gold" size={11} /> {full(Math.round(BUILD[b].price * f.cheap))}</button>}
             {busy && <i className="load"><i style={{ width: `${(1 - (at - f.time) / BUILD[b].time) * 100}%` }} /></i>}
           </div>
         );

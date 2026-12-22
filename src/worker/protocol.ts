@@ -1,6 +1,7 @@
-import type { Counts, SizeId } from '../config';
+import type { Counts, SiteKind, SizeId } from '../config';
 import type { Label } from '../sim/labels';
 import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Post, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
+import type { Site } from '../sim/sites';
 import type { CityView } from '../sim/trade';
 
 export type ToWorker =
@@ -40,7 +41,10 @@ export interface Frame {
   nations: NationLive[]; attacks: AttackView[]; boats: BoatView[]; cities: City[] | null; events: SimEvent[];
   offers: (Offer & { left: number })[]; pacts: { with: number; left: number }[]; wars: WarView[]; labels: Label[] | null;
   /** o'yinchining qo'riqchilari va unga tayyorlanayotgan hujumlar */
-  posts: Post[]; plots: { from: number; to: number; cell: number; left: number; sea: boolean }[];
+  posts: Post[]; plots: { from: number; to: number; cell: number; left: number; sea: boolean; site?: SiteKind }[];
+  sites: Site[];
+  /** qurilish narxi shunga ko'paytiriladi */
+  cheap: number;
   cityPrice: number; started: boolean; over: boolean;
   past: PastWar[]; traders: TraderView[]; roads: RoadView[] | null; look: NationLook | null; city: CityView | null;
 }
