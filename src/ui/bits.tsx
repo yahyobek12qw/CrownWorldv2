@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { SITE_ICON } from '../render/siteicons';
+import { Emblem } from './art';
 
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const mix = (c: number, to: number, k: number) => {
@@ -8,7 +9,7 @@ const mix = (c: number, to: number, k: number) => {
 };
 
 /** Osilgan bayroq: pastki cheti tishli, buklamali mato. rod: tepasida yog'och */
-export function Pennant({ color, w = 9, h = 12, rod = false }: { color: number; w?: number; h?: number; rod?: boolean }) {
+export function Pennant({ color, w = 9, h = 12, rod = false, crest = -1 }: { color: number; w?: number; h?: number; rod?: boolean; crest?: number }) {
   const lit = mix(color, 255, 0.12), low = mix(color, 0, 0.16), n = rod ? 2 : 3, W = 24, H = (24 * h) / w, t = H - 5;
   const teeth = Array.from({ length: n * 2 + 1 }, (_, i) => `${W - (i * W) / (n * 2)},${i % 2 ? t - 1 : H}`).join(' ');
   return (
@@ -18,12 +19,13 @@ export function Pennant({ color, w = 9, h = 12, rod = false }: { color: number; 
       <polygon points={`15,0 ${W},0 ${W},${t} 15,${t}`} fill={low} />
       {rod && Array.from({ length: Math.floor(H / 5) }, (_, i) => <rect key={i} x={0} y={i * 5} width={W} height={1} fill="rgba(0,0,0,.05)" />)}
       {rod && <rect x={-3} y={0} width={W + 6} height={3} fill="#7c705c" />}
+      {crest >= 0 && <Emblem n={crest} x={1.5} y={(H - 24) / 2} size={21} />}
     </svg>
   );
 }
 
-/** Qalqon: naqshi davlat raqamidan, shuning uchun har davlatniki boshqacha */
-export function Shield({ id, color, size = 22 }: { id: number; color: number; size?: number }) {
+/** Qalqon: o'rtasida davlat gerbi. Gerbi yo'q mayda bekliklarda oddiy naqsh turadi */
+export function Shield({ id, color, size = 22, crest = -1 }: { id: number; color: number; size?: number; crest?: number }) {
   const light = ((color >> 16) * 3 + ((color >> 8) & 255) * 6 + (color & 255)) / 10 > 150;
   const mark = light ? mix(color, 0, 0.14) : mix(color, 235, 0.68), k = `s${id}`;
   const art = [
@@ -34,7 +36,8 @@ export function Shield({ id, color, size = 22 }: { id: number; color: number; si
   return (
     <svg className="shield" width={size * 0.8} height={size} viewBox="0 0 20 25" aria-hidden>
       <clipPath id={k}><path d="M0.5 0.5H19.5V13C19.5 19 13 23 10 24.5C7 23 0.5 19 0.5 13Z" /></clipPath>
-      <g clipPath={`url(#${k})`}><rect width={20} height={26} fill={css(color)} /><g fill={mark}>{art[id % art.length]}</g></g>
+      <g clipPath={`url(#${k})`}><rect width={20} height={26} fill={css(color)} />{crest < 0 && <g fill={mark}>{art[id % art.length]}</g>}</g>
+      {crest >= 0 && <Emblem n={crest} x={1.5} y={2.5} size={17} />}
       <path d="M0.5 0.5H19.5V13C19.5 19 13 23 10 24.5C7 23 0.5 19 0.5 13Z" fill="none" stroke="rgba(200,190,175,.35)" />
     </svg>
   );

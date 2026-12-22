@@ -8,6 +8,7 @@ import type { City } from '../sim/sim';
 import { SITE_TEXT } from './uz';
 import type { Site } from '../sim/sites';
 import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, Places, PostCard, tierOf, Toasts, useEscape, Wars } from './Hud';
+import { Scene } from './art';
 import { Panel, Pennant } from './bits';
 import { Menu, VERSION } from './Menu';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
@@ -271,7 +272,7 @@ export function App() {
 
   // Panellar --ui marta kattalashtirilgan, joylashuv shunga bo'linadi
   const W = window.innerWidth / ui, H = window.innerHeight / ui;
-  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : 250))) };
+  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : card.id && card.post === undefined && !client.nations[card.id]?.minor ? 345 : 250))) };
   if (view.current) view.current.trail = trade && card?.city && f?.city?.cell === card.city.cell ? f.city.routes.map((q) => q.road) : [];
   if (view.current && (card || !hover)) view.current.hover = card && !card.city && card.post === undefined ? card.id : 0;
   return (
@@ -303,6 +304,7 @@ export function App() {
       </>}
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? "G'alaba!" : 'Mag\'lubiyat'}>
+        <Scene name={end.win ? 'victory' : 'defeat'} />
         <p>{end.win ? "Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi." : end.by && client.live[client.player]?.alive ? `${client.nations[end.by].name} quruqlikning 60% ini egalladi.` : `Davlatingiz quladi${end.by ? `, yerlaringiz ${client.nations[end.by].name} qo'lida` : ''}.`}</p>
         {mine && <p className="note">Aholi {short(mine.pop)}, vaqt {Math.floor((f?.time ?? 0) / 60)} daqiqa</p>}
         <button className="gold" onClick={toMenu}>Yangi o'yin</button>

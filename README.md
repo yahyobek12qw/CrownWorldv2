@@ -23,8 +23,8 @@ npm run build    # dist/ papkasi
 | `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita, `relief` tog' soyasi va dengiz tubi, `sim` mexanika, `trade` shahar va savdo, `sites` noyob joylar, `pockets` uzilgan parchalar, `ai` raqiblar |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
-| `src/ui/` | React panellar, matnlar `uz.ts` da |
+| `src/ui/` | React panellar, matnlar `uz.ts` da, rasmlar `art.tsx` da |
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 
-Rasmlar kod bilan chizilgan. Shriftlar: [Marcellus](https://fonts.google.com/specimen/Marcellus) (xaritadagi nomlar) va [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) (panellar), SIL Open Font License.
+Xarita va belgilar kod bilan chizilgan. Gerblar, hukmdor yuzlari va voqea manzaralari (`public/art/`) Cloudflare Workers AI (FLUX.2 klein 4B) bilan oldindan yaratilib, pixel art ko'rinishiga keltirilgan: faqat oyna ochilganda yuklanadi, o'yin paytida hech narsa yaratilmaydi. Qayta yasash: `scripts/art/`. Shriftlar: [Marcellus](https://fonts.google.com/specimen/Marcellus) (xaritadagi nomlar) va [Atkinson Hyperlegible Next](https://fonts.google.com/specimen/Atkinson+Hyperlegible+Next) (panellar), SIL Open Font License.

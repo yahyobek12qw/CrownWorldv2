@@ -133,6 +133,8 @@ export type NoteCode =
 
 export interface SimOptions {
   seed: string; size: SizeId; type: WorldType | 'random'; difficulty: number; name: string; color: number;
+  /** O'yinchi gerbi (public/art/crests.webp dagi o'rni). Hisobga ta'siri yo'q */
+  crest?: number;
   /** Davlat va beklik soni; berilmasa, hajmga qarab */
   realms?: number; minors?: number;
 }

@@ -5,6 +5,7 @@ import { blocked, type CityView } from '../sim/trade';
 
 import { TONE, type Client } from '../worker/client';
 import type { MapView } from '../render/view';
+import { Flag, Portrait } from './art';
 import { Fold, Icon, Panel, Pennant, Shield } from './bits';
 import { full, short } from './scale';
 import type { Site } from '../sim/sites';
@@ -34,7 +35,7 @@ export function HoverCard({ client, id }: { client: Client; id: number }) {
   const rank = client.live.filter((q) => q.alive && !client.nations[q.id].minor && q.cells > n.cells).length + 1;
   return (
     <Panel className="hover">
-      <Pennant color={client.shade(id)} w={12} h={27} />
+      {info.minor ? <Pennant color={client.shade(id)} w={12} h={27} /> : <Flag id={id} color={info.color} crest={client.crest(id)} h={38} />}
       <span className="who"><b>{info.name}</b><small className={tone}>{rel}</small></span>
       <span><small>Aholi</small><b>{short(n.pop)}</b></span>
       {!info.minor && <span><small>O'rin</small><b>{rank}-chi</b></span>}
@@ -62,7 +63,7 @@ export function Board({ client, focus }: { client: Client; focus: (n: number) =>
   return (
     <Panel className="board">
       <div className="me">
-        <Pennant color={client.shade(player)} w={21} h={50} rod />
+        <Pennant color={client.shade(player)} w={21} h={50} rod crest={client.crest(player)} />
         <span><b>{nations[player].name}</b><small>{TIER[tierOf(me.cells / world.land)]}</small></span>
         <span className="rank"><small>O'rin</small><b>{mine < 0 ? '–' : `${mine + 1}-chi`}</b></span>
         <Fold open={open} onClick={() => setOpen(!open)} />
@@ -119,11 +120,11 @@ export function Wars({ client, focus }: { client: Client; focus: (n: number) => 
           const foe = client.nations[w.foe], sum = w.mine + w.theirs;
           return (
             <button key={`${w.foe}${w.past}`} className={`war ${w.past ? 'past' : ''}`} onClick={() => focus(w.foe)} title={w.past ? 'Urush tugadi' : "Jang joyini ko'rsatish"}>
-              <Shield id={client.player} color={client.shade(client.player)} />
+              <Shield id={client.player} color={client.shade(client.player)} crest={client.crest(client.player)} />
               <b>{w.past ? '' : short(w.mine)}</b>
               {w.past ? <em>Urush tugadi</em> : <span className="tug" style={{ background: sum ? hex(client.shade(w.foe)) : undefined }}>{sum > 0 && <i style={{ width: `${(w.mine / sum) * 100}%`, background: hex(client.shade(client.player)) }} />}</span>}
               <b>{w.past ? '' : short(w.theirs)}</b>
-              <Shield id={w.foe} color={client.shade(w.foe)} />
+              <Shield id={w.foe} color={client.shade(w.foe)} crest={client.crest(w.foe)} />
               <small>−{short(w.lostMine)}</small><strong>{foe.name}</strong><small>−{short(w.lostTheirs)}</small>
             </button>
           );
@@ -145,6 +146,12 @@ export function Clock({ client, onMenu, onPause, onHome }: { client: Client; onM
       <button className="burger" onClick={onMenu} aria-label="Menyu"><i /><i /><i /></button>
     </Panel>
   );
+}
+
+/** Kim gapiryapti: hukmdor yuzi, burchagida davlat qalqoni. Mayda bekliklarda faqat qalqon */
+function Envoy({ client, id }: { client: Client; id: number }) {
+  const face = client.face(id), shield = <Shield id={id} color={client.shade(id)} size={face ? 22 : 30} crest={client.crest(id)} />;
+  return face ? <span className="envoy"><Portrait face={face} size={46} />{shield}</span> : shield;
 }
 
 const KIND_ICON: Record<OfferKind, string> = { peace: 'peace', pact: 'pact', submit: 'crown', demand: 'crown' };
@@ -176,7 +183,7 @@ export function Offers({ client }: { client: Client }) {
   if (!f || !(offers.length + replies.length)) return null;
   const head = (id: number, right?: ReactNode) => {
     const n = client.nations[id];
-    return <div className="from"><Shield id={n.id} color={client.shade(n.id)} size={26} /><span><b>{n.name}</b><small>Aholi {short(client.live[n.id].pop)}</small></span>{right}</div>;
+    return <div className="from"><Envoy client={client} id={n.id} /><span><b>{n.name}</b><small>Aholi {short(client.live[n.id].pop)}</small></span>{right}</div>;
   };
   const what = (o: Pick<Offer, 'id' | 'kind'>, more: boolean) => (
     <div className="what"><Icon n={KIND_ICON[o.kind]} size={24} /> <b>{OFFER_TEXT[o.kind][0]}</b>
@@ -305,6 +312,7 @@ export function NationCard({ client, id, cell, share, close }: { client: Client;
   const noFleet = look?.fleet ? FLEET_WHY[look.fleet] ?? NOTE[look.fleet] : few ? 'Askar yetarli emas' : '';
   return (
     <Panel className="card nation" title={<><Pennant color={client.shade(id)} w={12} h={17} /> <b>{info.name}</b><small className={tone}>{rel}</small></>} onClose={close}>
+      {!info.minor && <div className="ruler"><Portrait face={client.face(id)} size={76} /><span><small>Aholi</small><b>{short(n.pop)}</b><small>Yer</small><b>{((n.cells / client.world!.land) * 100).toFixed(1)}%</b></span><Flag id={id} color={info.color} crest={client.crest(id)} h={72} /></div>}
       {f.sites.filter((q) => q.owner === id).sort((a, b) => Number(b.cell === cell) - Number(a.cell === cell)).slice(0, 2).map((q) => <SiteLine key={q.cell} q={q} />)}
       {bound ? <>
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}
@@ -463,7 +471,7 @@ function TradeTab({ client, v, details, setDetails }: { client: Client; v: CityV
     </dl>}
     {v.routes.length ? v.routes.map((q, i) => (
       <div key={i} className="work route">
-        <Shield id={q.owner} color={client.shade(q.owner)} size={26} />
+        <Shield id={q.owner} color={client.shade(q.owner)} size={26} crest={client.crest(q.owner)} />
         <span><b>{q.name}</b><small>{client.nations[q.owner]?.name}</small></span>
         <em><i title="Yo'l uzunligi">{q.len}</i><b className="gain"><Icon n="gold" size={11} /> {q.gold}</b><Icon n={q.sea ? 'ship' : 'camel'} size={12} /></em>
       </div>
