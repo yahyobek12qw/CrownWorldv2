@@ -36,6 +36,12 @@ export const OFFER_TEXT: Record<OfferKind, [string, string]> = {
   submit: ["Bo'ysunish", "U sizga bo'ysunadi: oltinining 30% i va askarining bir qismi sizniki, urushlari siznikiga ergashadi."],
   demand: ["Bo'ysunish talabi", "Siz unga bo'ysunasiz: oltiningizning 30% ini berasiz, u sizni himoya qiladi. Keyin mustaqillik e'lon qilish mumkin."],
 };
+export const OFFER_TERMS: Record<OfferKind, string[]> = {
+  peace: ['Hamma hujumlar darhol to\'xtaydi', 'Olingan yerlar egasida qoladi', 'Askarlar uyga qaytadi'],
+  pact: ['Ikki tomon ham hujum qila olmaydi', 'Muddati 3 daqiqa, keyin o\'zi tugaydi', 'Savdo davom etadi'],
+  submit: ['Oltinining 30% i sizga keladi', 'Urushda siz bilan birga jang qiladi', 'Orangizdagi urush tugaydi'],
+  demand: ['Oltiningizning 30% i unga ketadi', 'Uning urushlariga qo\'shilasiz', 'Yeringiz o\'zingizda qoladi'],
+};
 export const ASK_BLOCK = {
   war: 'Avval urushni tugating', peace: "Urush yo'q", pact: 'Shartnoma kuchda', minor: 'Beklik bilan tuzilmaydi', lord: "Tomonlardan biri boshqaga bo'ysungan", full: "Ko'pi bilan 5 ta davlat",
 };

@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BUILD, BUILDINGS, CITY, POP, TIERS, VASSAL } from '../config';
-import { realmsTotal, type City, type OfferKind } from '../sim/sim';
-import { blocked } from '../sim/trade';
+import { realmsTotal, type City, type Offer, type OfferKind } from '../sim/sim';
+import { blocked, type CityView } from '../sim/trade';
 
 import type { Client } from '../worker/client';
 import { Fold, Icon, Panel, Pennant, Shield } from './bits';
 import { full, short } from './scale';
-import { ASK_BLOCK, BLOCK_TEXT, BUILD_TEXT, clock, HELP, NOTE, OFFER_TEXT, TIER } from './uz';
+import { ASK_BLOCK, BLOCK_TEXT, BUILD_TEXT, clock, HELP, NOTE, OFFER_TERMS, OFFER_TEXT, TIER } from './uz';
 
 /** Davlat bilan munosabat: yozuvi va ohangi */
 export function relation(client: Client, id: number): [string, string] {
@@ -31,7 +31,7 @@ export function HoverCard({ client, id }: { client: Client; id: number }) {
   return (
     <Panel className="hover">
       <Pennant color={info.color} w={12} h={27} />
-      <span className="who"><b>{info.name}</b>{rel !== 'Betaraf' && rel !== 'Mayda beklik' && <small className={tone}>{rel}</small>}</span>
+      <span className="who"><b>{info.name}</b><small className={tone}>{rel}</small></span>
       <span><small>Aholi</small><b>{short(n.pop)}</b></span>
       {!info.minor && <span><small>O'rin</small><b>{rank}-chi</b></span>}
       <span><small>Yer</small><b>{((n.cells / client.world!.land) * 100).toFixed(1)}%</b></span>
@@ -48,6 +48,12 @@ export function Board({ client, focus }: { client: Client; focus: (n: number) =>
   if (!me || !world) return null;
   const rank = live.filter((n) => n.alive && !nations[n.id].minor).sort((a, b) => b.cells - a.cells);
   const mine = rank.findIndex((n) => n.id === player);
+  const row = (n: (typeof rank)[0], i: number) => (
+    <button key={n.id} className={n.id === player ? 'self' : ''} onClick={() => focus(n.id)}>
+      <em>{i + 1}</em><Pennant color={nations[n.id].color} />
+      <b>{nations[n.id].name}{!i && <Icon n="crown" size={10} />}{client.frame?.pacts.some((p) => p.with === n.id) && <Icon n="pact" size={9} />}</b><span>{share(n.cells)}</span><span>{short(n.pop)}</span>
+    </button>
+  );
   const share = (n: number) => ((n / world.land) * 100).toFixed(1) + '%';
   return (
     <Panel className="board">
@@ -60,12 +66,8 @@ export function Board({ client, focus }: { client: Client; focus: (n: number) =>
       {open && <>
         <div className="ranks">
           <div className="th"><span>Davlatlar</span><span>Yer</span><span>Aholi</span></div>
-          <div className="rows">{rank.map((n, i) => (
-            <button key={n.id} className={n.id === player ? 'self' : ''} onClick={() => focus(n.id)}>
-              <em>{i + 1}</em><Pennant color={nations[n.id].color} />
-              <b>{nations[n.id].name}{!i && <Icon n="crown" size={10} />}</b><span>{share(n.cells)}</span><span>{short(n.pop)}</span>
-            </button>
-          ))}</div>
+          <div className="rows">{rank.map(row)}</div>
+          {mine > 4 && <div className="rows own">{row(rank[mine], mine)}</div>}
         </div>
         <footer>{realmsTotal(client.opt!)} davlatdan {rank.length} tasi turibdi</footer>
       </>}
@@ -87,7 +89,7 @@ export function Wars({ client, focus }: { client: Client; focus: (n: number) => 
             <button key={`${w.foe}${w.past}`} className={`war ${w.past ? 'past' : ''}`} onClick={() => focus(w.foe)} title={w.past ? 'Urush tugadi' : "Jang joyini ko'rsatish"}>
               <Shield id={client.player} color={me.color} />
               <b>{w.past ? '' : short(w.mine)}</b>
-              <span className="tug" style={{ background: sum ? hex(foe.color) : undefined }}>{sum > 0 && <i style={{ width: `${(w.mine / sum) * 100}%`, background: hex(me.color) }} />}</span>
+              {w.past ? <em>Urush tugadi</em> : <span className="tug" style={{ background: sum ? hex(foe.color) : undefined }}>{sum > 0 && <i style={{ width: `${(w.mine / sum) * 100}%`, background: hex(me.color) }} />}</span>}
               <b>{w.past ? '' : short(w.theirs)}</b>
               <Shield id={w.foe} color={foe.color} />
               <small>−{short(w.lostMine)}</small><strong>{foe.name}</strong><small>−{short(w.lostTheirs)}</small>
@@ -111,37 +113,76 @@ export function Clock({ client, onMenu, onPause }: { client: Client; onMenu: () 
   );
 }
 
+const KIND_ICON: Record<OfferKind, string> = { peace: 'peace', pact: 'pact', submit: 'crown', demand: 'crown' };
+interface Reply { key: number; id: number; kind: OfferKind; text: string; good: boolean }
+
+/** Kelgan takliflar va ularning natijasi: javob bir necha soniya shu yerda ko'rinib turadi */
 export function Offers({ client }: { client: Client }) {
   const [open, setOpen] = useState(true);
-  const f = client.frame;
-  if (!f?.offers.length) return null;
+  const [terms, setTerms] = useState(0);
+  const [replies, setReplies] = useState<Reply[]>([]);
+  useEffect(() => {
+    let key = 0;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const add = (id: number, kind: OfferKind, text: string, good = true) => {
+      const r = { key: ++key, id, kind, text, good };
+      setReplies((l) => [...l.filter((q) => q.id !== id).slice(-2), r]);
+      const t = setTimeout(() => { timers.delete(t); setReplies((l) => l.filter((q) => q !== r)); }, 5000);
+      timers.add(t);
+    };
+    const off = client.onEvent((e) => {
+      const me = client.player;
+      if (e.k === 'refused') add(e.a, e.kind, REFUSED[e.kind], false);
+      else if ((e.k === 'peace' || e.k === 'pact') && (e.a === me || e.b === me)) add(e.a === me ? e.b : e.a, e.k, e.k === 'peace' ? 'Sulh tuzildi' : 'Shartnoma imzolandi');
+      else if (e.k === 'vassal' && (e.lord === me || e.v === me)) add(e.lord === me ? e.v : e.lord, 'submit', e.lord === me ? "Sizga bo'ysundi" : "Siz bo'ysundingiz");
+    });
+    return () => { off(); timers.forEach(clearTimeout); };
+  }, [client]);
+  const f = client.frame, offers = f?.offers ?? [];
+  if (!f || !(offers.length + replies.length)) return null;
+  const head = (id: number, right?: ReactNode) => {
+    const n = client.nations[id];
+    return <div className="from"><Shield id={n.id} color={n.color} size={26} /><span><b>{n.name}</b><small>Aholi {short(client.live[n.id].pop)}</small></span>{right}</div>;
+  };
+  const what = (o: Pick<Offer, 'id' | 'kind'>, more: boolean) => (
+    <div className="what"><Icon n={KIND_ICON[o.kind]} size={24} /> <b>{OFFER_TEXT[o.kind][0]}</b>
+      {more && <button className={`terms ${terms === o.id ? 'on' : ''}`} onClick={() => setTerms(terms === o.id ? 0 : o.id)} aria-expanded={terms === o.id}>Shartlar <i /></button>}</div>
+  );
+  const last = offers.length ? offers[offers.length - 1].kind : replies[replies.length - 1].kind;
   return (
-    <Panel title={<>Diplomatiya <i className="count">{f.offers.length}</i></>} className="offers" open={open} onFold={() => setOpen(!open)}>
-      {f.offers.map((o) => {
-        const n = client.nations[o.from];
-        return (
-          <div key={o.id} className="offer">
-            <div className="from"><Shield id={n.id} color={n.color} size={26} /><span><b>{n.name}</b><small>Aholi {short(client.live[n.id].pop)}</small></span><em><Icon n="time" size={10} /> {clock(o.left)}</em></div>
-            <div className="what"><Icon n={o.kind === 'peace' ? 'peace' : o.kind === 'pact' ? 'pact' : 'crown'} size={24} /> <b>{OFFER_TEXT[o.kind][0]}</b></div>
-            <p>{OFFER_TEXT[o.kind][1]}</p>
-            <div className="pair">
-              <button className="yes" onClick={() => client.cmd({ t: 'answer', id: o.id, yes: true })}>Qabul qilish</button>
-              <button onClick={() => client.cmd({ t: 'answer', id: o.id, yes: false })}>Rad etish</button>
-            </div>
+    <Panel title={<>Diplomatiya {offers.length > 0 && <i className="count">{offers.length}</i>}</>} className={`offers ${last}`} open={open} onFold={() => setOpen(!open)}>
+      {offers.map((o) => (
+        <div key={o.id} className={`offer ${o.kind}`}>
+          {head(o.from, <em><Icon n="time" size={10} /> {clock(o.left)}</em>)}
+          {what(o, true)}
+          <p>{OFFER_TEXT[o.kind][1]}</p>
+          {terms === o.id && <ul>{OFFER_TERMS[o.kind].map((t) => <li key={t}>{t}</li>)}</ul>}
+          <div className="pair">
+            <button className="yes" onClick={() => client.cmd({ t: 'answer', id: o.id, yes: true })}>Qabul qilish</button>
+            <button onClick={() => client.cmd({ t: 'answer', id: o.id, yes: false })}>Rad etish</button>
           </div>
-        );
-      })}
+        </div>
+      ))}
+      {replies.map((q) => <div key={`r${q.key}`} className={`offer ${q.kind}`}>{head(q.id)}{what({ id: -1, kind: q.kind }, false)}<strong className={q.good ? 'good' : 'bad'}>{q.text}</strong></div>)}
     </Panel>
   );
 }
+const REFUSED: Record<OfferKind, string> = { peace: 'Sulh rad etildi', pact: 'Shartnoma rad etildi', submit: "Bo'ysunish rad etildi", demand: "Bo'ysunishdan bosh tortdi" };
 
 export function Bar({ client, share, setShare, building, setBuilding, go, ruins, onRuins }: {
   client: Client; share: number; setShare: (n: number) => void; building: boolean; setBuilding: (b: boolean) => void;
   go: (x: number, y: number) => void; ruins: number; onRuins: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const recent = useRef<{ t: number; pop: number }[]>([]);
   const f = client.frame, me = client.live[client.player];
   if (!f || !me) return null;
+  // Oxirgi bir daqiqada ko'p odam yo'qotilgan bo'lsa, aholi chizig'i qizaradi
+  const log = recent.current;
+  if (log.length && log[log.length - 1].t > f.time) log.length = 0;
+  if (!log.length || f.time - log[log.length - 1].t >= 1) log.push({ t: f.time, pop: me.pop });
+  while (log.length && f.time - log[0].t > 60) log.shift();
+  const hurt = me.pop < Math.max(...log.map((q) => q.pop)) * 0.94;
   const drag = (e: React.PointerEvent) => {
     if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId);
     else if (!e.buttons) return;
@@ -149,25 +190,27 @@ export function Bar({ client, share, setShare, building, setBuilding, go, ruins,
     setShare(Math.max(0.05, Math.min(1, Math.round(((e.clientX - r.left) / r.width) * 20) / 20)));
   };
   const attacks = f.attacks.filter((a) => a.from === client.player && !a.home);
+  const homeward = f.attacks.filter((a) => a.from === client.player && a.home && a.troops >= 1);
   const raids = f.attacks.filter((a) => a.to === client.player && !a.home && a.troops > 20);
   const boats = f.boats.filter((b) => b.from === client.player && !b.back);
   return (
     <div className="bottom">
       <div className="orders">
-        {raids.map((a) => <span key={a.id} className="order raid"><button onClick={() => go(a.x, a.y)}><Icon n="alarm" size={11} /> <b>{short(a.troops)}</b> <Pennant color={client.nations[a.from].color} w={7} h={10} /> {client.nations[a.from].name} hujumi</button></span>)}
+        {raids.map((a) => <span key={a.id} className="order raid" title="Sizga hujum qilmoqda"><button onClick={() => go(a.x, a.y)}><Icon n="keep" size={12} /> <b>{short(a.troops)}</b> <Pennant color={client.nations[a.from].color} w={7} h={10} /> {client.nations[a.from].name}</button></span>)}
+        {homeward.map((a) => <span key={a.id} className="order home" title="Askar uyga qaytmoqda"><Icon n="back" size={11} /> <b>{short(a.troops)}</b> {a.to > 0 && <Pennant color={client.nations[a.to].color} w={7} h={10} />} {a.to ? client.nations[a.to].name : 'Qaytmoqda'}</span>)}
         {boats.map((b) => <span key={b.id} className="order"><button onClick={() => go(b.x, b.y)}><Icon n="ship" size={11} /> <b>{short(b.troops)}</b> kemada <em>{clock(b.left)}</em></button><button onClick={() => client.cmd({ t: 'retreat', id: b.id })} aria-label="Qaytarish">×</button></span>)}
         {attacks.map((a) => (
           <span key={a.id} className="order"><button onClick={() => go(a.x, a.y)}><Icon n="sword" size={11} /> <b>{short(a.troops)}</b> {a.to > 0 && <Pennant color={client.nations[a.to].color} w={7} h={10} />} {a.to ? client.nations[a.to].name : "Bo'sh yer"}</button>
             <button onClick={() => client.cmd({ t: 'retreat', id: a.id })} aria-label="Askarni qaytarish" title="Askarni qaytarish">×</button></span>
         ))}
-        {f.pacts.map((p) => <span key={p.with} className="order pact"><Icon n="pact" size={11} /> Tinchlik <Pennant color={client.nations[p.with].color} w={7} h={10} /> {client.nations[p.with].name} <em><Icon n="time" size={9} /> {clock(p.left)}</em></span>)}
+        {f.pacts.map((p) => <span key={p.with} className="order pact"><Icon n="pact" size={11} /> Hujum qilmaslik <Pennant color={client.nations[p.with].color} w={7} h={10} /> {client.nations[p.with].name} <em><Icon n="time" size={9} /> {clock(p.left)}</em></span>)}
         {me.lord > 0 && <span className="order pact"><Icon n="crown" size={11} /> O'lpon <Pennant color={client.nations[me.lord].color} w={7} h={10} /> {client.nations[me.lord].name}</span>}
       </div>
       <Panel className="bar">
         <div className="money" title="Oltin"><Icon n="gold" size={15} /><b>{full(me.gold)}</b><small>+{me.income.toFixed(1)}/s</small></div>
         <div className="ready" title="Tayyor askar"><Icon n="soldier" size={15} /><b>{short(me.ready)}</b><small>tayyor</small><i><i style={{ width: `${Math.min(100, (me.ready / Math.max(1, me.pop * POP.armyShare)) * 100)}%` }} /></i></div>
         <Icon n="people" size={15} />
-        <div className={`meter pop ${me.growth < 0 || me.pop > me.cap ? 'falling' : ''}`} title="Aholi / sig'im">
+        <div className={`meter pop ${hurt ? 'falling' : ''}`} title="Aholi / sig'im">
           <i style={{ width: `${Math.min(100, (me.pop / me.cap) * 100)}%` }} />
           <span>{short(me.pop)} / {short(me.cap)}</span><em>{me.growth >= 0 ? '+' : '−'}{Math.abs(Math.round(me.growth))}/s</em>
         </div>
@@ -187,6 +230,7 @@ export function Bar({ client, share, setShare, building, setBuilding, go, ruins,
 }
 
 export function NationCard({ client, id, cell, share, close }: { client: Client; id: number; cell: number; share: number; close: () => void }) {
+  const [more, setMore] = useState<OfferKind | ''>('');
   useEffect(() => { client.look(id, cell, -1); return () => client.look(0, -1, -1); }, [client, id, cell]);
   const n = client.live[id], info = client.nations[id], f = client.frame, me = client.live[client.player];
   if (!n?.alive || !f || !me) return null;
@@ -197,51 +241,75 @@ export function NationCard({ client, id, cell, share, close }: { client: Client;
   const odds = (me.ready * share) / Math.max(1, n.ready + n.pop * 0.035);
   const few = me.ready * share < 10;
   const act = (g: () => void) => () => { g(); close(); };
-  const askRow = (kind: OfferKind, icon: string, title: string, hint: string) => {
+  const mayAsk = (kind: OfferKind) => {
     const wait = look?.wait[kind] ?? 0, why = look?.block[kind];
-    return (
-      <button className="act" disabled={!look || !!why || wait > 0} onClick={act(() => client.cmd({ t: 'ask', to: id, kind }))}>
-        <Icon n={icon} size={22} /><b>{title}</b><small>{why ? ASK_BLOCK[why] : wait > 0 ? `Yana ${Math.ceil(wait)} soniyadan keyin` : hint}</small>
-      </button>
-    );
+    return { off: !look || !!why || wait > 0, why: why ? ASK_BLOCK[why] : wait > 0 ? `${Math.ceil(wait)} soniyadan keyin` : '' };
   };
-  const noWar = pact ? 'Shartnoma kuchda' : few ? 'Tayyor askar yetarli emas' : look && !look.border ? "Umumiy chegara yo'q" : '';
-  const noFleet = look?.fleet ? NOTE[look.fleet] : few ? 'Tayyor askar yetarli emas' : '';
+  const ask = (kind: OfferKind) => act(() => client.cmd({ t: 'ask', to: id, kind }));
+  const askRow = (kind: OfferKind, icon: string, title: string, hint = '') => {
+    const { off, why } = mayAsk(kind);
+    return <button className="act" disabled={off} onClick={ask(kind)}><Icon n={icon} size={18} /><b>{title}</b><small>{why || hint}</small></button>;
+  };
+  /** Jiddiy taklif: avval shartlari ochiladi, keyin yuboriladi */
+  const deepRow = (kind: OfferKind, title: string, send: string) => {
+    const { off, why } = mayAsk(kind);
+    return <>
+      <button className={`act ${more === kind ? 'on' : ''}`} disabled={off} onClick={() => setMore(more === kind ? '' : kind)} aria-expanded={more === kind}><Icon n="crown" size={18} /><b>{title}</b>{off ? <small>{why}</small> : <i className="caret" />}</button>
+      {more === kind && !off && <div className="deep"><ul>{ASK_TERMS[kind]?.map((t) => <li key={t}>{t}</li>)}</ul><button className="violet" onClick={ask(kind)}>{send}</button></div>}
+    </>;
+  };
+  const noWar = pact ? 'Shartnoma kuchda' : few ? 'Askar yetarli emas' : look && !look.border ? "Chegara yo'q" : '';
+  const noFleet = look?.fleet ? FLEET_WHY[look.fleet] ?? NOTE[look.fleet] : few ? 'Askar yetarli emas' : '';
   return (
-    <Panel className="card" title={<><Pennant color={info.color} w={12} h={17} /> {info.name}</>} onClose={close}>
-      <div className="stats">
-        <span><b><Icon n="people" size={11} /> {short(n.pop)}</b><small>Aholi</small></span>
-        <span><b>{((n.cells / client.world!.land) * 100).toFixed(1)}%</b><small>Yer</small></span>
-        <span><b><Icon n="soldier" size={11} /> {short(n.ready + n.away)}</b><small>Askar</small></span>
-      </div>
-      <p className="note"><b className={tone}>{rel}</b>{!!look?.vassals && `, ${look.vassals} ta bo'ysungan davlati bor`}</p>
+    <Panel className="card nation" title={<><Pennant color={info.color} w={12} h={17} /> <b>{info.name}</b><small className={tone}>{rel}</small></>} onClose={close}>
       {bound ? <>
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}
-        {!vassal && <button className="act danger" onClick={act(() => client.cmd({ t: 'break', to: id }))}><Icon n="sword" size={22} /><b>Mustaqillik e'lon qilish</b><small>Bu urush degani</small></button>}
+        {!vassal && <button className="act danger" onClick={act(() => client.cmd({ t: 'break', to: id }))}><Icon n="sword" size={18} /><b>Mustaqillik e'lon qilish</b><small>Urush</small></button>}
       </> : <>
-        {n.lord > 0 && !war && <p className="note">Hujum qilsangiz, hukmdori {client.nations[n.lord].name} ham urushga kiradi.</p>}
-        <button className="act danger" disabled={!!noWar} onClick={act(() => client.cmd({ t: 'attack', cell, share }))}>
-          <Icon n="sword" size={22} /><b>{war || info.minor ? 'Hujum' : "Urush e'lon qilish"}</b><small>{noWar || `${short(me.ready * share)} askar, ${odds > 1.6 ? 'ustunlik bizda' : odds > 0.9 ? 'kuchlar teng' : 'xavfli'}`}</small>
+        <button className="act danger" disabled={!!noWar} onClick={act(() => client.cmd({ t: 'attack', cell, share }))} title={noWar ? '' : odds > 1.6 ? 'Ustunlik bizda' : odds > 0.9 ? 'Kuchlar teng' : 'Xavfli: dushman kuchliroq'}>
+          <Icon n="sword" size={18} /><b>{war || info.minor ? 'Hujum' : "Urush e'lon qilish"}</b><small>{noWar || <><Icon n="soldier" size={11} /> {short(me.ready * share)}</>}</small>
         </button>
         <button className="act" disabled={!look || !!noFleet} onClick={act(() => client.cmd({ t: 'fleet', cell, share }))}>
-          <Icon n="ship" size={22} /><b>Kema yuborish</b><small>{noFleet || `${short(me.ready * share)} askar dengizdan`}</small>
+          <Icon n="ship" size={18} /><b>Kema yuborish</b><small>{noFleet || <><Icon n="soldier" size={11} /> {short(me.ready * share)}</>}</small>
         </button>
-        {war ? askRow('peace', 'peace', 'Sulh taklif qilish', "Har kim o'z yerida qoladi") : askRow('pact', 'pact', 'Hujum qilmaslik', '3 daqiqa')}
-        {askRow('demand', 'crown', "Bo'ysunishni talab qilish", `${VASSAL.tribute * 100}% o'lpon, urushda birga`)}
-        {!info.minor && askRow('submit', 'crown', "O'zimiz bo'ysunamiz", "O'lpon to'laymiz, u himoya qiladi")}
+        {war ? askRow('peace', 'peace', 'Sulh taklif qilish') : askRow('pact', 'pact', 'Hujum qilmaslik', '3:00')}
+        {deepRow('demand', "Bo'ysunishni talab qilish", 'Talab yuborish')}
+        {!info.minor && deepRow('submit', "Bo'ysunishni taklif qilish", "Bo'ysunish")}
+        {n.lord > 0 && !war && <p className="note">Hujum qilsangiz, hukmdori {client.nations[n.lord].name} ham urushga kiradi.</p>}
       </>}
     </Panel>
   );
 }
+const FLEET_WHY: Partial<Record<keyof typeof NOTE, string>> = { noWay: "Dengiz yo'li yo'q", noCoast: "Qirg'oqda emas", boats: 'Kema band', noTroops: 'Askar yetarli emas', pact: 'Shartnoma kuchda' };
+const ASK_TERMS: Partial<Record<OfferKind, string[]>> = {
+  demand: ["U oltinining 30% ini sizga beradi", 'Urushlaringizda yoningizda turadi', "Yeri o'zida qoladi, g'alabangizga hisoblanadi"],
+  submit: ["Oltiningizning 30% ini berasiz", 'U sizni himoya qiladi', "Keyin mustaqillik e'lon qilish mumkin"],
+};
 
-export function CityCard({ client, city, close }: { client: Client; city: City; close: () => void }) {
+/** Egasiz yer ustida o'ng tugma: hujum yoki kema */
+export function LandCard({ client, cell, share, close }: { client: Client; cell: number; share: number; close: () => void }) {
+  const me = client.live[client.player], troops = me ? me.ready * share : 0;
+  const send = (t: 'attack' | 'fleet') => () => { client.cmd({ t, cell, share }); close(); };
+  const count = <small>{troops < 10 ? 'Askar yetarli emas' : <><Icon n="soldier" size={11} /> {short(troops)}</>}</small>;
+  return (
+    <Panel className="card nation" title={<b>Egasiz yer</b>} onClose={close}>
+      <button className="act" disabled={troops < 10} onClick={send('attack')}><Icon n="sword" size={18} /><b>Egallash</b>{count}</button>
+      <button className="act" disabled={troops < 10} onClick={send('fleet')}><Icon n="ship" size={18} /><b>Kema yuborish</b>{count}</button>
+    </Panel>
+  );
+}
+
+export function CityCard({ client, city, close, onTrade }: { client: Client; city: City; close: () => void; onTrade: (on: boolean) => void }) {
   const [tab, setTab] = useState<'build' | 'trade'>('build');
+  const [open, setOpen] = useState(true);
+  const [details, setDetails] = useState(false);
+  useEffect(() => { onTrade(tab === 'trade'); return () => onTrade(false); }, [tab, onTrade]);
   useEffect(() => { client.look(0, -1, city.cell); return () => client.look(0, -1, -1); }, [client, city.cell]);
   const f = client.frame, me = client.live[client.player];
   const c = client.cities.find((q) => q.cell === city.cell) ?? city;
   if (!f || !me || c.owner !== client.player) return null;
   const v = f.city?.cell === c.cell ? f.city : null;
-  const title = <><Pennant color={client.nations[client.player].color} w={12} h={17} /> {c.name}{c.capital && <small>poytaxt</small>}</>;
+  const title = <><Pennant color={client.nations[client.player].color} w={12} h={17} /> {c.name}{c.capital && <small className="cap"><Icon n="crown" size={10} /> Poytaxt</small>}</>;
   if (c.ruin) return (
     <Panel className="card town" title={title} onClose={close}>
       <p className="note">Shahar urushda vayron bo'lgan. Tiklansa, yangi qishloqdan boshlanadi.</p>
@@ -249,7 +317,7 @@ export function CityCard({ client, city, close }: { client: Client; city: City; 
     </Panel>
   );
   return (
-    <Panel className="card town" title={title} onClose={close}>
+    <Panel className="card town" title={title} onClose={close} open={open} onFold={() => setOpen(!open)}>
       <div className="stats">
         <span><b><Icon n="people" size={11} /> {short(c.pop)}</b><small>Aholi</small></span>
         <span><b><Icon n="gold" size={11} /> +{(v?.perSec ?? 0).toFixed(1)}/s</b><small>Oltin</small></span>
@@ -269,15 +337,35 @@ export function CityCard({ client, city, close }: { client: Client; city: City; 
             {busy && <i className="load"><i style={{ width: `${(1 - (at - f.time) / BUILD[b].time) * 100}%` }} /></i>}
           </div>
         );
-      }) : v?.routes.length ? v.routes.map((q, i) => (
-        <div key={i} className="work">
-          <Icon n={q.sea ? 'ship' : 'camel'} size={28} />
-          <span><b>{q.name}</b><small>{client.nations[q.owner]?.name}, {q.back ? 'qaytmoqda' : "yo'lda"}</small></span>
-          <em className="pill good">+{q.gold}</em>
-        </div>
-      )) : <p className="note">Hozir yo'lda karvon yo'q. Biroz kuting. Baribir chiqmasa, yaqin atrofda urushda bo'lmagan shahar kerak: yana shahar quring yoki qo'shni bilan yarashing.</p>}
+      }) : <TradeTab client={client} v={v} details={details} setDetails={setDetails} />}
     </Panel>
   );
+}
+
+function TradeTab({ client, v, details, setDetails }: { client: Client; v: CityView | null; details: boolean; setDetails: (b: boolean) => void }) {
+  if (!v) return null;
+  const used = v.land + v.sea, towns = new Set(v.routes.map((q) => q.name)).size, back = v.routes.filter((q) => q.back).length;
+  return <>
+    <div className="tiles">
+      <span className="g"><b><Icon n="gold" size={12} /> +{Math.round(v.perSec * 60)}</b><small>oltin/daq</small></span>
+      <span><b><Icon n="camel" size={12} /> {used} / {Math.max(0, v.landMax + v.seaMax - used)}</b><small>band / bo'sh</small></span>
+      <span className="n"><b><Icon n="keep" size={12} /> {towns}</b><small>shahar</small></span>
+    </div>
+    <button className="more" onClick={() => setDetails(!details)} aria-expanded={details}>{details ? 'Qisqacha' : 'Batafsil'} <i className={details ? 'up' : 'dn'} /></button>
+    {details && <dl className="facts">
+      <div><dt>Quruqlikdagi karvonlar</dt><dd>{v.land} / {v.landMax}</dd></div>
+      <div><dt>Savdo kemalari</dt><dd>{v.sea} / {v.seaMax}</dd></div>
+      <div><dt>Ketmoqda / qaytmoqda</dt><dd>{used - back} / {back}</dd></div>
+      <div><dt>Savdo mumkin bo'lgan portlar</dt><dd>{v.ports}</dd></div>
+    </dl>}
+    {v.routes.length ? v.routes.map((q, i) => (
+      <div key={i} className="work route">
+        <Shield id={q.owner} color={client.nations[q.owner]?.color ?? 0} size={26} />
+        <span><b>{q.name}</b><small>{client.nations[q.owner]?.name}</small></span>
+        <em><i title="Yo'l uzunligi">{q.len}</i><b className="gain"><Icon n="gold" size={11} /> {q.gold}</b><Icon n={q.sea ? 'ship' : 'camel'} size={12} /></em>
+      </div>
+    )) : <p className="note">Hozir yo'lda karvon yo'q. Biroz kuting. Baribir chiqmasa, yaqin atrofda urushda bo'lmagan shahar kerak.</p>}
+  </>;
 }
 
 export function Help() {

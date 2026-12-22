@@ -57,19 +57,17 @@ float fbm(vec2 p) {
   return s;
 }
 int own(ivec2 c) {
-  if (c.x < 0 || c.y < 0 || c.x >= int(uSize.x) || c.y >= int(uSize.y)) return 0;
-  return int(texelFetch(uOwner, c, 0).r * 255.0 + 0.5);
+  return int(texelFetch(uOwner, clamp(c, ivec2(1), ivec2(uSize) - 2), 0).r * 255.0 + 0.5);
 }
 int kind(ivec2 c) {
-  if (c.x < 0 || c.y < 0 || c.x >= int(uSize.x) || c.y >= int(uSize.y)) return 0;
-  return int(texelFetch(uTerrain, c, 0).r * 255.0 / 16.0 + 0.5);
+  return int(texelFetch(uTerrain, clamp(c, ivec2(1), ivec2(uSize) - 2), 0).r * 255.0 / 16.0 + 0.5);
 }
 
 /** Xarita tashqarisidagi oppoq bulutlar: a = qoplanish */
 vec4 clouds(vec2 p, float edge) {
   vec2 q = p * 0.013 + vec2(uTime * 0.0035, 0.0);
-  float n = fbm(q) + smoothstep(8.0, 90.0, edge) * 0.17 - 0.03;
-  float up = fbm(q - vec2(0.05, 0.06)) + smoothstep(8.0, 90.0, edge) * 0.17 - 0.03;
+  float n = fbm(q) + smoothstep(24.0, 110.0, edge) * 0.21 - 0.07;
+  float up = fbm(q - vec2(0.05, 0.06)) + smoothstep(24.0, 110.0, edge) * 0.21 - 0.07;
   float a = smoothstep(0.515, 0.55, n);
   float lit = clamp((n - up) * 5.0 + 0.5, 0.0, 1.0);
   return vec4(mix(vec3(0.83, 0.83, 0.81), vec3(0.965, 0.957, 0.941), smoothstep(0.1, 0.75, lit + (n - 0.55) * 1.6)), a);
@@ -77,9 +75,9 @@ vec4 clouds(vec2 p, float edge) {
 
 vec3 water(vec2 p, vec2 rel, float coast, float farMap, float near) {
   float d = rel.y;
-  vec3 col = mix(vec3(0.267, 0.435, 0.573), vec3(0.216, 0.372, 0.500), smoothstep(0.0, 0.35, d));
-  col = mix(col, vec3(0.102, 0.196, 0.345), smoothstep(0.22, 1.05, d) * 0.92);
-  col *= 1.0 + (rel.x - 0.5) * 0.42;
+  vec3 col = mix(vec3(0.243, 0.408, 0.540), vec3(0.196, 0.335, 0.465), smoothstep(0.0, 0.30, d));
+  col = mix(col, vec3(0.106, 0.188, 0.330), smoothstep(0.10, 0.88, d));
+  col *= 1.0 + (rel.x - 0.5) * 0.55;
   col *= 1.0 + near * (hash(floor(p)) - 0.5) * 0.022;
   // Uzoqda: qadimiy xarita qog'ozi
   vec3 paper = vec3(0.553, 0.565, 0.510) * (0.93 + 0.13 * fbm(p * 0.02)) + (rel.x - 0.5) * 0.03;
@@ -97,34 +95,29 @@ void main() {
   float px = 1.0 / uScale * uUnit; // bir "ekran nuqtasi" necha katak
   vec2 uv = p / uSize;
 
-  if (outside > 0.0) {
-    vec2 rel = texture(uRelief, clamp(uv, 0.002, 0.998)).rg;
-    vec3 sea = water(p, vec2(0.5, 0.42), 99.0, farMap, 0.0) * mix(0.80, 0.93, farMap);
-    // Bo'lak-bo'lak masshtab chizig'i
-    float w = 4.0 * px;
-    if (outside > 4.0 * px && outside < 4.0 * px + w) {
-      float along = max(-p.x, p.x - uSize.x) > max(-p.y, p.y - uSize.y) ? p.y : p.x;
-      sea = mix(sea, fract(along / 60.0) < 0.5 ? vec3(0.27, 0.25, 0.21) : vec3(0.56, 0.54, 0.46), 0.85);
-    }
-    vec4 shadow = clouds(p - vec2(7.0, 9.0), outside), c = clouds(p, outside);
-    sea *= 1.0 - 0.30 * shadow.a;
-    finalColor = vec4(mix(sea, c.rgb, c.a), 1.0);
-    return;
+  // Chetdan tashqarida dunyo davom etadi: xarita aksi, ustida xira parda va bulutlar
+  bool out0 = outside > 0.0;
+  vec2 P = p;
+  if (out0) {
+    P = mix(p, -p, vec2(lessThan(p, vec2(0.0))));
+    P = mix(P, 2.0 * uSize - P, vec2(greaterThan(P, uSize)));
+    P = clamp(P, vec2(0.5), uSize - 0.5);
+    uv = P / uSize;
   }
 
-  ivec2 c = ivec2(floor(p));
-  vec2 f = fract(p);
-  vec4 t = texelFetch(uTerrain, clamp(c, ivec2(0), ivec2(uSize) - 1), 0);
+  ivec2 c = clamp(ivec2(floor(P)), ivec2(1), ivec2(uSize) - 2);
+  vec2 f = fract(P);
+  vec4 t = texelFetch(uTerrain, c, 0);
   int id = int(t.r * 255.0 / 16.0 + 0.5);
   float coast = t.g * 255.0;
-  vec2 rel = texture(uRelief, uv).rg;
+  // Yaqinda soya ham katak-katak
+  vec2 rel = texture(uRelief, mix(uv, (vec2(c) + 0.5) / uSize, step(6.0, Z) * step(0.5, t.r * 255.0 / 16.0))).rg;
   float shade = rel.x * 2.0 - 1.0;
   float h = hash(vec2(c));
   vec3 col;
 
   if (id == 0) {
-    rel.y = mix(rel.y, 0.42, smoothstep(-34.0, 0.0, outside));
-    col = water(p, rel, coast, farMap, near);
+    col = water(P, rel, coast, farMap, near);
     // Qirg'oq ostidagi ingichka chiziq
     if (coast < 1.0 && farMap < 1.0) {
       float d = 9.0;
@@ -139,6 +132,9 @@ void main() {
     float broad = vnoise(vec2(c) * 0.23) - 0.5;
     col *= 1.0 + (h - 0.5) * 0.05 + broad * 0.10;
     col.r *= 1.0 + broad * 0.05;
+    // Tog': yorug' yonbag'ri och, soyasi yashil
+    if (id == 6) col = mix(vec3(0.400, 0.535, 0.365), vec3(0.800, 0.755, 0.530), smoothstep(-0.30, 0.34, shade + broad * 0.3));
+    if (id == 7) col = mix(vec3(0.520, 0.590, 0.450), vec3(0.880, 0.830, 0.670), smoothstep(-0.38, 0.20, shade + broad * 0.3));
     if (id == 8) col = LAND[8] * (1.0 + near * 0.12);
     // O'rtacha masofada o'rmon do'ngchalari
     float mid = smoothstep(2.6, 4.0, Z) * (1.0 - smoothstep(8.0, 11.0, Z));
@@ -163,7 +159,7 @@ void main() {
     col = mix(col, paper, farMap * 0.93);
     if (uPlay < 0.5) col *= mix(0.88, 1.0, farMap);
 
-    int o = own(c);
+    int o = out0 ? 0 : own(c);
     bool lit = false;
     if (o > 0) {
       vec4 pal = texelFetch(uPalette, ivec2(o, 0), 0);
@@ -183,14 +179,16 @@ void main() {
         ivec2 q = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : ivec2(0, -1);
         if (own(c + q) != o) inner += 0.5;
         if (own(c + q * 2) != o) inner += 0.25;
-        if (own(c + q * 4) != o) inner += 0.12;
+        if (own(c + q * 4) != o) inner += 0.16;
+        if (own(c + q * 6) != o) inner += 0.12 * farMap;
+        if (own(c + q * 9) != o) inner += 0.07 * farMap;
       }
       inner = min(1.0, inner) * (1.0 - near);
       vec3 tint = pal.rgb * mix(1.0, 0.90 + 0.2 * dot(col, vec3(0.34)), 0.5);
       col = mix(col, tint, clamp(k, 0.0, 0.95));
       if (hot) col = mix(col, mix(pal.rgb, vec3(dot(pal.rgb, vec3(0.33))) + 0.12, 0.25) + 0.05, mix(0.62, 0.25, max(near, pale)));
       col *= light * mix(1.0, 0.965, (1.0 - near) * pale);
-      col = mix(col, tint * mix(0.55, 0.80, pale), inner * mix(0.24, 0.20, farMap) * (minor ? 0.35 : 1.0));
+      col = mix(col, tint * mix(mix(0.55, 0.42, farMap), mix(0.80, 0.66, farMap), pale), inner * mix(0.26, 0.58, farMap) * (minor ? 0.5 : 1.0));
 
       // Chegara: katak qirrasigacha masofa
       float d = 9.0;
@@ -232,8 +230,23 @@ void main() {
     if (d / px < 1.6) col = in0 ? vec3(0.98) : vec3(0.05);
   }
 
+  float along = max(-p.x, p.x - uSize.x) > max(-p.y, p.y - uSize.y) ? p.y : p.x;
+  if (out0) {
+    float grey = dot(col, vec3(0.33));
+    vec3 veil = mix(vec3(0.60, 0.65, 0.55), vec3(0.74, 0.70, 0.56), farMap);
+    if (id == 0) col = mix(col, vec3(grey), 0.12) * mix(0.92, 0.95, farMap);
+    else col = mix(mix(col, vec3(grey), 0.30), veil, mix(0.40, 0.45, farMap));
+    // Bo'lak-bo'lak masshtab chizig'i
+    float edge = max(0.0, outside), band = smoothstep(1.2, 3.4, 4.0 - Z);
+    if (edge > 3.0 * px && edge < 7.0 * px) col = mix(col, fract(along / 60.0) < 0.5 ? vec3(0.27, 0.25, 0.21) : vec3(0.56, 0.54, 0.46), 0.9 * clamp(band + 0.0, 0.0, 1.0));
+    vec4 shadow = clouds(p - vec2(7.0, 9.0), outside), cl = clouds(p, outside);
+    col *= 1.0 - 0.30 * shadow.a;
+    finalColor = vec4(mix(col, cl.rgb, cl.a), 1.0);
+    return;
+  }
+
   // Ramka ichidagi punktir
-  float rim = -outside / px, along = max(-p.x, p.x - uSize.x) > max(-p.y, p.y - uSize.y) ? p.y : p.x;
-  if (rim > 4.0 && rim < 5.4 && fract(along / px / 9.0) < 0.6) col = mix(col, vec3(0.13, 0.12, 0.09), 0.6);
+  float rim = -outside / px;
+  if (rim > 1.0 && rim < 2.4 && fract(along / px / 9.0) < 0.6) col = mix(col, vec3(0.13, 0.12, 0.09), 0.6);
   finalColor = vec4(col, 1.0);
 }`;

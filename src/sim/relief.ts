@@ -1,7 +1,7 @@
 import { T } from '../config';
 import { newHeap, pop, push } from './heap';
 import { hashSeed, Noise, Rng } from './rng';
-import { coastDistance, type World } from './worldgen';
+import { coastDistance, filled, type World } from './worldgen';
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -14,7 +14,7 @@ const smooth = (a: number, b: number, x: number) => {
  * Natijada har katakka 2 bayt: soya (128 = tekis) va dengiz chuqurligi.
  */
 export function makeRelief(world: World): Uint8Array {
-  const { w, h, terrain, height } = world;
+  const { w, h } = world, terrain = filled(world.terrain, w, h), height = filled(world.height, w, h);
   const W = w, H = h, n = W * H;
   const rng = new Rng(hashSeed(`${world.seed}|relief`));
   const nA = new Noise(rng), nB = new Noise(rng);
@@ -32,9 +32,9 @@ export function makeRelief(world: World): Uint8Array {
       rock[i] = t === T.MOUNTAIN || t === T.SNOW ? 1 : smooth(118, 170, height[c]) * 0.7;
       e[i] = height[c] / 255 + fine * 0.05;
     } else {
-      const shelf = 9 + 30 * Math.max(0, nB.fbm(x * 0.0055, y * 0.0055, 2) + 0.35);
-      const d = dist[c] + fine * 26;
-      deep[i] = smooth(shelf, shelf + 74, d);
+      const shelf = 1 + 12 * Math.max(0, nB.fbm(x * 0.0055, y * 0.0055, 2) + 0.35);
+      const d = dist[c] + fine * 16;
+      deep[i] = smooth(shelf, shelf + 40, d);
       e[i] = 0.3 - dist[c] * 0.0004 - deep[i] * 0.35 + fine * 0.05;
     }
   }
@@ -42,8 +42,8 @@ export function makeRelief(world: World): Uint8Array {
   blur(e, W, H, 5);
   for (let i = 0; i < n; i++) if (land[i]) {
     const x = i % W, y = (i / W) | 0;
-    const ridge = 1 - Math.abs(nB.fbm(x * 0.03 + 40, y * 0.03, 5)) * 2.6;
-    e[i] += rock[i] * (0.15 * ridge + 0.05 * nA.fbm(x * 0.1, y * 0.1, 3)) + (1 - rock[i]) * 0.02 * nA.fbm(x * 0.06 + 9, y * 0.06, 4);
+    const ridge = 1 - Math.abs(nB.fbm(x * 0.042 + 40, y * 0.042, 5)) * 2.6;
+    e[i] += rock[i] * (0.17 * ridge + 0.06 * nA.fbm(x * 0.1, y * 0.1, 3)) + (1 - rock[i]) * 0.02 * nA.fbm(x * 0.06 + 9, y * 0.06, 4);
   }
 
   // Oqim yo'nalishi: chetdan boshlab eng past nuqtadan yuqoriga
@@ -73,14 +73,14 @@ export function makeRelief(world: World): Uint8Array {
     const slope = land[c] ? rock[c] : 4 * deep[c] * (1 - deep[c]);
     cut[c] = Math.min(1, Math.log2(flow[c]) / (land[c] ? 8 : 10)) * slope;
   }
-  blur(cut, W, H, 2);
+  blur(cut, W, H, 1);
   for (let i = 0; i < n; i++) {
-    e[i] -= cut[i] * (land[i] ? 0.12 : 0.12);
-    if (!land[i]) deep[i] = Math.min(1, deep[i] + cut[i] * 0.6);
+    e[i] -= cut[i] * (land[i] ? 0.15 : 0.16);
+    if (!land[i]) deep[i] = Math.min(1, deep[i] + cut[i] * 0.9);
   }
 
   blur(e, W, H, 1);
-  blur(deep, W, H, 2);
+  blur(deep, W, H, 1);
   const out = new Uint8Array(n * 2);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = y * W + x, sea = !land[i];

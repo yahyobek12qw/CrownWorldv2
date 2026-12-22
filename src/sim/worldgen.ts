@@ -61,6 +61,10 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
       : { x: (i ? 1 : -1) * rng.range(0.46, 0.56), y: rng.range(-0.25, 0.25), r: rng.range(0.55, 0.68) },
   );
   const tilt = rng.range(-0.35, 0.35);
+  // Quruqlik xaritaning bir yoki ikki chetidan tashqariga davom etadi: orol emas, katta dunyoning bo'lagi
+  const spill = type !== 'archipelago' && type !== 'twin';
+  const openX = spill && rng.next() < 0.75 ? (rng.next() < 0.5 ? -1 : 1) : 0;
+  const openY = spill && (!openX || rng.next() < 0.5) ? (rng.next() < 0.5 ? -1 : 1) : 0;
 
   const elev = new Float32Array(n);
   const mount = new Float32Array(n);
@@ -89,8 +93,8 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
         m = Math.max(m, Math.min(1.1, press) * (1 - gap / 30));
       }
 
-      const nx = (x / w) * 2 - 1 + 0.16 * nB.fbm(x * f, y * f + 90, 2);
-      const ny = (y / h) * 2 - 1 + 0.16 * nC.fbm(x * f, y * f + 40, 2);
+      const nx = (x / w) * 2 - 1 - openX * 0.3 + 0.16 * nB.fbm(x * f, y * f + 90, 2);
+      const ny = (y / h) * 2 - 1 - openY * 0.3 + 0.16 * nC.fbm(x * f, y * f + 40, 2);
       const r = Math.sqrt(nx * nx + ny * ny);
       let s: number;
       if (type === 'twin' || type === 'archipelago') {
@@ -112,7 +116,7 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
         }
       }
       const coast = nA.fbm(x * f, y * f, 6);
-      const edge = Math.min(x, y, w - 1 - x, h - 1 - y) + 30 * coast;
+      const edge = Math.min(openX < 0 ? 999 : x, openY < 0 ? 999 : y, openX > 0 ? 999 : w - 1 - x, openY > 0 ? 999 : h - 1 - y) + 30 * coast;
       const ridge = 1 - Math.abs(nC.fbm(x * f * 3, y * f * 3, 3)) * 2.4;
       m *= 0.45 + 0.75 * ridge;
       mount[i] = m;
@@ -132,6 +136,8 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
   components(terrain, w, h, (land, cells) => {
     if (!land && cells.length > 1500) for (const c of cells) sea[c] = 1;
   });
+  // Eng chetki bir katak o'yinda suv hisoblanadi (hisoblar xaritadan chiqib ketmaydi), chizishda esa qo'shnisiga o'xshaydi
+  for (let i = 0; i < n; i++) if (rimOf(i, w, h) !== i) { terrain[i] = T.SEA; sea[i] = 0; }
 
   // Tog' chegarasi: quruqlikning taxminan 10% i
   const ml: number[] = [];
@@ -208,6 +214,16 @@ export function components(terrain: Uint8Array, w: number, h: number, cb: (land:
     }
     cb(land, q);
   }
+}
+
+/** Chetki katak uchun ichkaridagi eng yaqin katak, boshqalari uchun o'zi. */
+export function rimOf(i: number, w: number, h: number): number {
+  const x = i % w, y = (i / w) | 0;
+  return Math.min(h - 2, Math.max(1, y)) * w + Math.min(w - 2, Math.max(1, x));
+}
+/** Ko'rinish uchun nusxa: chetki kataklar ichkaridagidek */
+export function filled(a: Uint8Array, w: number, h: number): Uint8Array {
+  return a.map((_, i) => a[rimOf(i, w, h)]);
 }
 
 /** Har katakdan qirg'oqqacha masofa (4 qo'shni bo'yicha), 255 gacha. */

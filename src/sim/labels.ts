@@ -27,7 +27,20 @@ export function placeLabels(sim: Sim): Label[] {
     }
     d[i] = v;
   }
-  const best = new Int32Array(sim.s.nations.length).fill(-1);
+  // Davlat yerining bir-biriga ulanmagan bo'laklari
+  const part = new Int32Array(W * H).fill(-1), size: number[] = [], who: number[] = [], q = new Int32Array(W * H);
+  for (let s = 0; s < g.length; s++) if (g[s] && part[s] < 0) {
+    const id = size.length;
+    let t = 0;
+    part[s] = id;
+    q[t++] = s;
+    for (let k = 0; k < t; k++) {
+      const c = q[k], x = c % W;
+      for (const m of [x > 0 ? c - 1 : c, x < W - 1 ? c + 1 : c, c >= W ? c - W : c, c < g.length - W ? c + W : c]) if (part[m] < 0 && g[m] === g[s]) { part[m] = id; q[t++] = m; }
+    }
+    size.push(t);
+    who.push(g[s]);
+  }
   for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
     const i = y * W + x;
     if (!g[i]) continue;
@@ -36,10 +49,9 @@ export function placeLabels(sim: Sim): Label[] {
       d[i] = Math.min(d[i], d[i + 1] + 1, d[i + W] + 1, (g[i + W + 1] === g[i] ? d[i + W + 1] : 0) + 1.4);
       if (x > 0) d[i] = Math.min(d[i], (g[i + W - 1] === g[i] ? d[i + W - 1] : 0) + 1.4);
     }
-    if (best[g[i]] < 0 || d[i] > d[best[g[i]]]) best[g[i]] = i;
   }
   // Yozuv shahar rasmini to'smasin: shahar yonidagi joy faqat boshqa iloj bo'lmasa olinadi
-  const spot = best.slice(), score = new Float32Array(best.length).fill(-1);
+  const spot = new Int32Array(size.length).fill(-1), score = new Float32Array(size.length).fill(-1);
   const busy = new Uint8Array(W * H);
   for (const c of sim.s.cities) {
     const cx = ((c.cell % sim.w) / K) | 0, cy = (c.cell / sim.w / K) | 0;
@@ -47,18 +59,24 @@ export function placeLabels(sim: Sim): Label[] {
   }
   for (let i = 0; i < g.length; i++) if (g[i]) {
     const v = busy[i] ? d[i] * 0.55 : d[i];
-    if (v > score[g[i]]) { score[g[i]] = v; spot[g[i]] = i; }
+    if (v > score[part[i]]) { score[part[i]] = v; spot[part[i]] = i; }
   }
   const out: Label[] = [];
-  for (const n of sim.s.nations) {
-    const i = spot[n.id];
-    if (!n.alive || i < 0) continue;
+  // Eng katta bo'lak doim yoziladi, qolganlari yetarlicha keng bo'lsa, ko'pi bilan uchtagacha
+  const parts = new Map<number, number[]>();
+  for (const p of [...size.keys()].sort((a, b) => size[b] - size[a])) {
+    const l = parts.get(who[p]) ?? [];
+    if (!l.length) parts.set(who[p], l);
+    if (!l.length || (l.length < 3 && size[p] > 45 && size[p] > size[l[0]] * 0.12)) l.push(p);
+  }
+  for (const n of sim.s.nations) for (const p of n.alive ? parts.get(n.id) ?? [] : []) {
+    const i = spot[p];
     const cx = i % W, cy = (i / W) | 0;
     const ray = (dx: number, dy: number) => {
       let k = 0;
       for (; k < 90; k++) {
         const x = Math.round(cx + dx * k), y = Math.round(cy + dy * k);
-        if (x < 0 || y < 0 || x >= W || y >= H || g[y * W + x] !== n.id) break;
+        if (x < 0 || y < 0 || x >= W || y >= H || part[y * W + x] !== p) break;
       }
       return k;
     };
@@ -81,7 +99,7 @@ export function placeLabels(sim: Sim): Label[] {
         let j = 0;
         for (; j < 40; j++) {
           const X = Math.round(x - dy * j * k), Y = Math.round(y + dx * j * k);
-          if (X < 0 || Y < 0 || X >= W || Y >= H || g[Y * W + X] !== n.id) break;
+          if (X < 0 || Y < 0 || X >= W || Y >= H || part[Y * W + X] !== p) break;
         }
         return j;
       };

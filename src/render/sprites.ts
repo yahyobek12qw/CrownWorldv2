@@ -232,15 +232,41 @@ function boat(color: number): Pen {
   p.r(INK.wood2, 13, 2, 1, 15).r(INK.sail, 7, 4, 13, 10).r(INK.sail2, 7, 12, 13, 2).r('#fbf7ea', 8, 5, 5, 4).r(a, 12, 4, 4, 10).r(a, 14, 1, 5, 2);
   return p.outline();
 }
-/** Nishon bayrog'i: buyruq berilgan joy */
-function banner(): Pen {
-  const p = new Pen(22, 26);
-  p.r('#120e0b', 2, 1, 2, 24);
-  for (let x = 0; x < 15; x++) {
-    const y = 3 + Math.round(Math.sin(x * 0.42) * 1.4);
-    p.r('#120e0b', 4 + x, y - 1, 1, 13).r(x > 9 ? '#a23a31' : '#cf4a3e', 4 + x, y, 1, 11).r('#e0675a', 4 + x, y, 1, 2);
+/** Nishon: qora doira, qizil halqa va hujum yo'nalishini ko'rsatadigan mil */
+function target(): Pen {
+  const p = new Pen(44, 44), g = p.g, disc = (c: string, r: number) => { g.fillStyle = c; g.beginPath(); g.arc(22, 22, r, 0, 7); g.fill(); };
+  disc('rgba(12,8,7,.95)', 20);
+  disc('#c93a30', 17.5);
+  disc('#170f0d', 13.5);
+  const wing = (c: string, x: number, y: number) => { g.fillStyle = c; g.beginPath(); g.moveTo(x, y); g.lineTo(18.4, 18.4); g.lineTo(25.6, 25.6); g.closePath(); g.fill(); };
+  wing('#f3ead4', 31, 13);
+  wing('#8d3027', 13, 31);
+  return p;
+}
+/** Jang tugagan joy: qizil xoch */
+function cross(): Pen {
+  const p = new Pen(28, 28), g = p.g;
+  g.lineCap = 'round';
+  for (const [c, w] of [['rgba(20,8,6,.85)', 7], ['#d8372b', 3.6]] as [string, number][]) {
+    g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(6, 6); g.lineTo(22, 22); g.moveTo(22, 6); g.lineTo(6, 22); g.stroke();
   }
-  return p.r('#120e0b', 19, 3, 1, 11);
+  return p;
+}
+function coin(): Pen {
+  const p = new Pen(12, 12);
+  return p.e('#8f5a14', 6, 6, 5, 5).e('#f0b23a', 6, 6, 4, 4).r('#ffe08a', 4, 3, 3, 1).r('#ffe08a', 3, 4, 1, 3).r('#b5741d', 6, 5, 1, 3);
+}
+/** Taslim bo'lmoqchi bo'lgan davlatning oq bayrog'i */
+function white(): Pen {
+  const p = new Pen(24, 28);
+  p.r('#16110d', 3, 1, 2, 26).r('#16110d', 5, 1, 15, 13).r('#fbf7ea', 5, 2, 14, 11).r('#d9d2bf', 5, 11, 14, 2).r('#d9d2bf', 11, 2, 1, 11);
+  return p;
+}
+/** Bo'ysungan davlat shahri yonidagi kulba */
+function hut(): Pen {
+  const p = new Pen(12, 12);
+  p.r('#c98a3a', 5, 2, 2, 1).r('#c98a3a', 4, 3, 4, 1).r('#c98a3a', 3, 4, 6, 1).r('#a86c28', 2, 5, 8, 1).r('#e6c886', 3, 6, 6, 4).r('#5b3a1c', 5, 7, 2, 3);
+  return p.outline();
 }
 function alarm(): Pen {
   const p = new Pen(15, 15);
@@ -273,20 +299,20 @@ function flag(): Pen {
 }
 function pole(): Pen { return new Pen(16, 18).r('#15100c', 2, 0, 1, 18); }
 
-/** Uzoqdan shahar belgisi: doira yoki poytaxt uchun yulduz. Ikki qavat: qora-oq gardish va bo'yaladigan ichi */
-function mark(star: boolean, fill: boolean, small: boolean): Pen {
+/** Uzoqdan shahar belgisi: doira yoki poytaxt uchun yulduz. Qavatlar: davlat rangidagi gardish, och yuz, ichki nuqta, bo'sh halqa */
+type Layer = 'rim' | 'face' | 'core' | 'hollow';
+function mark(star: boolean, layer: Layer, small: boolean): Pen {
   const S = 44, p = new Pen(S, S), g = p.g;
-  const shape = (r: number) => {
-    g.beginPath();
-    if (star) for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.46 : r; g.lineTo(S / 2 + Math.cos(a) * q, S / 2 + Math.sin(a) * q); }
-    else g.arc(S / 2, S / 2, r, 0, 7);
+  const shape = (r: number, back = false) => {
+    if (star) for (let i = 0; i < 10; i++) { const k = back ? 10 - i : i, a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? r * 0.46 : r; if (i) g.lineTo(S / 2 + Math.cos(a) * q, S / 2 + Math.sin(a) * q); else g.moveTo(S / 2 + Math.cos(a) * q, S / 2 + Math.sin(a) * q); }
+    else g.arc(S / 2, S / 2, r, back ? 7 : 0, back ? 0 : 7, back);
     g.closePath();
   };
-  const R = star ? 19 : small ? 12 : 16;
-  if (!fill) {
-    g.fillStyle = 'rgba(14,11,9,.95)'; shape(R + 2.5); g.fill();
-    g.fillStyle = '#fffbee'; shape(R - (star ? 3 : 1.5)); g.fill();
-  } else { g.fillStyle = '#ffffff'; shape(star ? R - 7 : R - 5); g.fill(); }
+  const R = star ? 19 : small ? 12 : 16, fill = (c: string, ...r: number[]) => { g.fillStyle = c; g.beginPath(); r.forEach((q, i) => shape(q, i > 0)); g.fill('evenodd'); };
+  if (layer === 'rim') fill('#ffffff', R + 3);
+  else if (layer === 'face') fill('#ffffff', R - (star ? 2.5 : 1));
+  else if (layer === 'core') fill('#ffffff', star ? R - 6 : R - 5);
+  else fill('#fffbee', R, R - (star ? 6 : 4.5));
   return p;
 }
 /** Belgi atrofidagi mitti uylar */
@@ -305,21 +331,27 @@ export function swordsArt(p = new Pen(15, 15)): Pen {
   return p.outline();
 }
 
+const marks = (star: boolean, small: boolean) => ({ rim: mark(star, 'rim', small).tex(true), face: mark(star, 'face', small).tex(true), core: mark(star, 'core', small).tex(true), hollow: mark(star, 'hollow', small).tex(true) });
+
 export class Art {
   small = [1, 2, 3, 4].map((s) => tree(s, s > 2 ? 2 : 1, s > 2 ? 2.5 : 0, GREEN).tex());
   teal = [11, 12].map((s) => tree(s, 1, 0, TEAL).tex());
   grove = [21, 22, 23, 24].map((s) => tree(s, 11 + (s % 3) * 5, 11 + (s % 3) * 2.5, s === 24 ? TEAL : GREEN).tex());
   lone = [31, 32, 33].map((s) => tree(s, 1 + (s % 2), s % 2 ? 4 : 0, OLIVE, s % 2 ? 7 : 3).tex());
   rocks = [rock(1, false).tex(), rock(2, false).tex(), rock(3, true).tex()];
-  banner = banner().tex();
+  target = target().tex(true);
+  cross = cross().tex(true);
+  white = white().tex();
+  hut = hut().tex();
+  coin = coin().tex();
   alarm = alarm().tex();
   crown = crown().tex();
   pier = pier().tex();
   bridge = bridge().tex();
   flag = flag().tex();
   pole = pole().tex();
-  marks = [false, true].map((star) => [false, true].map((fill) => mark(star, fill, false).tex(true)));
-  dots = [false, true].map((fill) => mark(false, fill, true).tex(true));
+  marks = [false, true].map((star) => marks(star, false));
+  dots = marks(false, true);
   hamlets = [1, 2, 3].map((s) => hamlet(s).tex());
   spark = smoke().tex();
   swords = swordsArt().tex();

@@ -184,7 +184,7 @@ function earn(sim: Sim, c: City, gold: number): void {
 
 export interface CityView {
   cell: number; land: number; landMax: number; sea: number; seaMax: number; perSec: number; ports: number;
-  routes: { name: string; owner: number; gold: number; len: number; sea: boolean; back: boolean }[];
+  routes: { name: string; owner: number; gold: number; len: number; sea: boolean; back: boolean; road: number }[];
 }
 export function cityView(sim: Sim, c: City): CityView {
   const now = sim.time, s = sim.s, mine = s.traders.filter((t) => t.from === c.cell);
@@ -192,7 +192,7 @@ export function cityView(sim: Sim, c: City): CityView {
   const routes = mine.map((t) => {
     const len = s.roads[t.road].path.length, q = s.cities.find((k) => k.cell === t.to);
     perSec += t.gold / ((2 * len) / (t.sea ? TRADE.ship : TRADE.caravan) + TRADE.rest);
-    return { name: q?.name ?? '', owner: q?.owner ?? 0, gold: t.gold, len, sea: t.sea, back: t.back };
+    return { name: q?.name ?? '', owner: q?.owner ?? 0, gold: t.gold, len, sea: t.sea, back: t.back, road: t.road };
   });
   return {
     cell: c.cell, land: mine.filter((t) => !t.sea).length, landMax: caravans(c, now), sea: mine.filter((t) => t.sea).length, seaMax: ships(c, now),

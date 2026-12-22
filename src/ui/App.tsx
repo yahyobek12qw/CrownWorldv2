@@ -5,7 +5,7 @@ import { short, uiScale } from './scale';
 import type { SimEvent } from '../sim/sim';
 import { Client } from '../worker/client';
 import type { City } from '../sim/sim';
-import { Bar, Board, CityCard, Clock, Help, HoverCard, NationCard, Offers, tierOf, Toasts, useEscape, Wars } from './Hud';
+import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, NationCard, Offers, tierOf, Toasts, useEscape, Wars } from './Hud';
 import { Panel, Pennant } from './bits';
 import { Menu } from './Menu';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
@@ -30,6 +30,7 @@ export function App() {
   const [share, setShare] = useState(0.5);
   const [building, setBuilding] = useState(false);
   const [card, setCard] = useState<Card | null>(null);
+  const [trade, setTrade] = useState(false);
   const [pause, setPause] = useState(false);
   const [help, setHelp] = useState(false);
   const [end, setEnd] = useState<{ win: boolean; by: number } | null>(null);
@@ -93,7 +94,7 @@ export function App() {
       const war = client.frame?.wars.some((w) => w.foe === o);
       // Tinch davlatga tasodifan urush ochilib ketmasin: avval oyna chiqadi
       if (o && o !== client.player && (t.right || ((!n.minor || client.live[o]?.lord) && !war))) { setCard({ id: o, cell: t.cell, x: t.x, y: t.y }); return; }
-      if (t.right) return;
+      if (t.right) { if (!o && client.world!.terrain[t.cell]) setCard({ id: 0, cell: t.cell, x: t.x, y: t.y }); return; }
       client.cmd({ t: 'attack', cell: t.cell, share: s.share });
       if (o !== client.player && client.world!.terrain[t.cell]) v.ring(t.cell, o ? 0xff7a4d : 0xffe08a);
     };
@@ -122,15 +123,11 @@ export function App() {
       case 'beach': say(`${nm(e.by)} qirg'og'ingizga askar tushirdi!`, true); break;
       case 'river': say(e.to === me ? `${nm(e.from)} daryodan o'tib kelmoqda!` : "Askarlaringiz daryodan o'tmoqda.", e.to === me); break;
       case 'pactEnd': say(`${nm(e.a === me ? e.b : e.a)} bilan shartnoma muddati tugadi.`); break;
-      case 'vassal': if (e.lord === me) say(`${nm(e.v)} sizga bo'ysundi.`); else if (e.v === me) say(`Endi ${nm(e.lord)} davlatiga bo'ysunasiz.`, true); break;
       case 'free': if (e.lord === me) say(`${nm(e.v)} mustaqillik e'lon qildi!`, true); break;
       case 'built': say(`${BUILD_TEXT[e.what][0]} qurib bitkazildi.`); break;
       case 'pocket': say("O'ralib qolgan mayda yerlar sizga qo'shildi."); break;
       case 'war': if (e.b === me) say(`${nm(e.a)} sizga urush ochdi!`, true); else if (e.a === me) say(`${nm(e.b)} bilan urush boshlandi.`); break;
       case 'attacked': if (client.nations[e.by].minor) say(`${nm(e.by)} sizga hujum qilmoqda.`, true); break;
-      case 'peace': if (e.a === me || e.b === me) say(`${nm(e.a === me ? e.b : e.a)} bilan sulh tuzildi.`); break;
-      case 'pact': if (e.a === me || e.b === me) say(`${nm(e.a === me ? e.b : e.a)} bilan shartnoma imzolandi.`); break;
-      case 'refused': say(`${nm(e.a)} taklifni rad etdi.`, true); break;
       case 'dead': say(e.by === me ? `${nm(e.n)} taslim bo'ldi va sizga qo'shildi.` : `${nm(e.n)} davlati quladi.`); break;
       case 'spent': if (spentHints.current++ < 3) say("Askar tugadi, front to'xtadi. Yana kuch yuborish uchun o'sha yerni bosing."); break;
       case 'landed': say("Askarlar qirg'oqqa tushdi."); break;
@@ -220,33 +217,34 @@ export function App() {
 
   // Panellar --ui marta kattalashtirilgan, joylashuv shunga bo'linadi
   const W = window.innerWidth / ui, H = window.innerHeight / ui;
-  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : 440))) };
+  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : 250))) };
+  if (view.current) view.current.trail = trade && card?.city && f?.city?.cell === card.city.cell ? f.city.routes.map((q) => q.road) : [];
   if (view.current && (card || !hover)) view.current.hover = card && !card.city ? card.id : 0;
   return (
-    <div style={{ '--ui': ui } as React.CSSProperties} className={`app ${building || (phase === 'play' && !started) ? 'aim' : ''}`}>
+    <div style={{ '--ui': ui } as React.CSSProperties} className={`app ${pause ? 'held' : ''} ${building || (phase === 'play' && !started) ? 'aim' : ''}`}>
       <div ref={host} className="map" />
       <div className="ui">
       {phase === 'menu' && <Menu client={client} onPlay={play} />}
       {phase === 'play' && client.opt && <>
         {started && <div className="left"><Board client={client} focus={focus} /><Wars client={client} focus={focus} /></div>}
-        <div className="right"><Clock client={client} onMenu={() => togglePause(true)} onPause={() => client.speed(client.frame?.speed ? 0 : 1)} />{started && <Offers client={client} />}</div>
+        <div className="right"><Clock client={client} onMenu={() => togglePause(!pause)} onPause={() => client.speed(client.frame?.speed ? 0 : 1)} />{pause && <Panel className="paused">
+          {help ? <><h3>Qanday o'ynaladi</h3><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
+            <h3>To'xtatildi</h3><small>Davom etmaguningizcha o'yin qotib turadi</small>
+            <button className="gold" onClick={() => togglePause(false)}>Davom etish <kbd>Esc</kbd></button>
+            <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
+            <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-saqlash</button>)}</div>
+            <button onClick={toMenu}>O'yindan chiqish</button>
+            <small>Xarita urug'i: <b>{client.world?.seed}</b></small>
+          </>}
+        </Panel>}{started && <Offers client={client} />}</div>
         {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} go={go} ruins={ruins.length} onRuins={nextRuin} />}
         {!started && f && <Panel className="pick"><small>O'yin boshlanishi</small><i><Pennant color={client.nations[client.player]?.color ?? 0} w={9} h={13} /> {client.opt.name}</i><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Daryo bo'yi unumdorroq.</p></Panel>}
         {building && <Panel className="pick up"><small>Yangi shahar</small><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish: Esc.</p></Panel>}
-        {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} share={share} close={() => setCard(null)} />}</div>}
+        {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} onTrade={setTrade} /> : !card.id ? <LandCard client={client} cell={card.cell} share={share} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} share={share} close={() => setCard(null)} />}</div>}
         {started && (card && !card.city ? card.id : hover) > 0 && <HoverCard client={client} id={card && !card.city ? card.id : hover} />}
         {tip && !card && <div className="tip" style={{ left: tip.x / ui + 14, top: tip.y / ui + 16 }}>{tip.text}</div>}
       </>}
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
-      {pause && <div className="veil"><Panel title="To'xtatildi" className="modal" onClose={() => togglePause(false)}>
-        {help ? <><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
-          <button className="gold" onClick={() => togglePause(false)}>Davom etish</button>
-          <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
-          <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-joyga saqlash</button>)}</div>
-          <p className="note">Xarita urug'i: <b>{client.world?.seed}</b></p>
-          <button onClick={toMenu}>Bosh menyu</button>
-        </>}
-      </Panel></div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? "G'alaba!" : 'Mag\'lubiyat'}>
         <p>{end.win ? "Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi." : end.by && client.live[client.player]?.alive ? `${client.nations[end.by].name} quruqlikning 60% ini egalladi.` : `Davlatingiz quladi${end.by ? `, yerlaringiz ${client.nations[end.by].name} qo'lida` : ''}.`}</p>
         {mine && <p className="note">Aholi {short(mine.pop)}, vaqt {Math.floor((f?.time ?? 0) / 60)} daqiqa</p>}
