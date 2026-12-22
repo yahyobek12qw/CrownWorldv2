@@ -45,6 +45,22 @@ describe("o'yin", () => {
     expect(c.s.nations.map((n) => n.pop)).toEqual(a.s.nations.map((n) => n.pop));
   });
 
+  it("v0.6 saqlovi ochiladi: undagi qo'shinlar umumiy lashkarga qaytadi", () => {
+    const a = fresh();
+    a.command({ t: 'start', cell: freeCell(a) });
+    run(a, 60);
+    const old = structuredClone(a.s) as unknown as Record<string, unknown> & typeof a.s, me = old.player, ready = old.nations[me].ready;
+    old.armies = [{ owner: me, polks: [{ t: 'spear', n: 120, xp: 5 }, { t: 'bow', n: 80, xp: 0 }] }];
+    old.rings = [];
+    for (const n of old.nations) Object.assign(n, { court: [] });
+    const c = new Sim(world, opt, old);
+    expect(c.s.nations[me].ready).toBeCloseTo(ready + 200);
+    expect(c.s).not.toHaveProperty('armies');
+    expect(c.s.nations[me]).not.toHaveProperty('court');
+    run(c, 30);
+    expect(c.s.nations[me].alive).toBe(true);
+  });
+
   it("hisob to'g'ri: kataklar soni egalik xaritasiga mos, askar aholining 30% idan oshmaydi", () => {
     const s = fresh();
     s.command({ t: 'start', cell: freeCell(s) });
