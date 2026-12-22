@@ -92,6 +92,61 @@ export const WAR = {
 /** Qo'riqchi: chegarada turadigan qo'shin. bonus: himoyada oddiy askardan necha baravar kuchli */
 export const POST = { radius: 15, max: 8, merge: 7, bonus: 2.8, width: 24 };
 
+/**
+ * Polklar. att, def: bitta askar nechta oddiy lashkarga teng. good/bad: yer turi (T raqamlari).
+ * beats: shu turdagi dushman polkiga qarshi kuchli, u esa bunga qarshi zaif.
+ */
+export const POLKS = ['spear', 'sword', 'bow', 'light', 'hbow', 'heavy', 'guard', 'siege'] as const;
+export type PolkType = (typeof POLKS)[number];
+export interface PolkDef { price: number; att: number; def: number; speed: number; siege: number; good: number[]; bad: number[]; beats: PolkType[] }
+export const POLK: Record<PolkType, PolkDef> = {
+  spear: { price: 200, att: 1.15, def: 1.75, speed: 1, siege: 1, good: [], bad: [], beats: ['light', 'heavy', 'hbow'] },
+  sword: { price: 280, att: 1.5, def: 1.4, speed: 1, siege: 1.8, good: [2], bad: [], beats: ['spear', 'siege'] },
+  bow: { price: 240, att: 1.25, def: 1.6, speed: 1, siege: 1, good: [8, 6], bad: [], beats: ['spear', 'guard'] },
+  light: { price: 320, att: 1.5, def: 1, speed: 1.8, siege: 0.4, good: [3, 1], bad: [2, 5, 6, 7], beats: ['bow', 'siege'] },
+  hbow: { price: 380, att: 1.65, def: 1.2, speed: 1.7, siege: 0.4, good: [3, 1, 4], bad: [2, 6, 7], beats: ['sword', 'heavy'] },
+  heavy: { price: 550, att: 2.2, def: 1.4, speed: 1.35, siege: 0.6, good: [1, 3], bad: [5, 2, 6, 7], beats: ['sword', 'bow'] },
+  guard: { price: 900, att: 2.1, def: 2.2, speed: 1.05, siege: 1.8, good: [], bad: [], beats: ['sword', 'light'] },
+  siege: { price: 450, att: 0.6, def: 0.6, speed: 0.75, siege: 8, good: [], bad: [5], beats: [] },
+};
+/** Polk tajribasi shu chegaralardan oshsa, darajasi ko'tariladi */
+export const RANKS = [0, 25, 60, 110];
+
+export const TRAITS = ['wolf', 'steppe', 'careful', 'bold', 'supply', 'breaker', 'loved', 'teacher'] as const;
+export type Trait = (typeof TRAITS)[number];
+export const TRICKS = ['feint', 'night', 'shield', 'forced', 'sap'] as const;
+export type Trick = (typeof TRICKS)[number];
+/** Maxsus buyruq necha soniya davom etadi (0 = bir zumda) */
+export const TRICK_TIME: Record<Trick, number> = { feint: 14, night: 12, shield: 22, forced: 22, sap: 0 };
+
+export const ARMY = {
+  polks: 8, // bitta sarkarda boshqaradigan polklar
+  perCity: 2, // har shahar shuncha polkni boqadi
+  baseCap: 2,
+  share: 0.012, // to'liq polk aholining shuncha qismi
+  minSize: 200,
+  maxSize: 4000,
+  fresh: 0.35, // yangi polk shuncha odam bilan boshlanadi, qolgani asta to'ladi
+  refill: 0.025, // soniyasiga
+  upkeep: 0.001, // narxining shuncha qismi har soniyada maosh
+  speed: 3.2, // katak / soniya
+  reach: 9, // shu radiusdagi dushman kataklarini oladi
+  cover: 12, // shu radiusdagi yerni himoya qiladi
+  width: 26,
+  coverWidth: 24,
+  spread: 100, // oddiy lashkar kamida shuncha katakka yoyilib turadi
+  delay: 1.6,
+  loss: 0.5,
+  dug: 1.9, // joyida turgan armiya himoyada shuncha kuchliroq
+  siege: 0.006, // bitta askar devorga soniyasiga beradigan zarba
+  weary: 0.3, // tarkibining shuncha qismi qolsa, o'zi chekinadi
+  nearCity: 40, // polk shahardan shu masofagacha tuziladi
+  cooldown: 110,
+};
+
+/** Ta'minot: shahardan shu masofagacha to'liq, keyin kamayadi. cut: uzilgan bo'lak, sea: faqat dengizdan */
+export const SUPPLY = { full: 50, low: 120, floor: 0.7, sea: 0.75, cut: 0.5, wither: 0.01, ring: 60, ringMin: 25 };
+
 /** Bo'ysundirish shartlari */
 export const VASSAL = { tribute: 0.3, service: 0.05, max: 5 };
 
@@ -107,10 +162,11 @@ export const WIN_SHARE = 0.6;
 /**
  * gang: o'yinchi shuncha urushda bo'lsa, boshqa davlat unga yangi urush ochmaydi.
  * rest: oxirgi urushdan keyin o'yinchiga tinch vaqt. warn: hujumdan oldin necha soniya qo'shin to'planib, ogohlantirish chiqadi.
+ * polks: raqibning bitta armiyasidagi eng ko'p polk.
  */
 export const DIFFICULTY = [
-  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300, gang: 1, rest: 240, warn: 50 },
-  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180, gang: 1, rest: 150, warn: 40 },
-  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90, gang: 2, rest: 80, warn: 30 },
-  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45, gang: 2, rest: 40, warn: 22 },
+  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300, gang: 1, rest: 240, warn: 50, polks: 3 },
+  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180, gang: 1, rest: 150, warn: 40, polks: 5 },
+  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90, gang: 2, rest: 80, warn: 30, polks: 7 },
+  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45, gang: 2, rest: 40, warn: 22, polks: 8 },
 ];
