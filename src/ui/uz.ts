@@ -48,6 +48,8 @@ export const ASK_BLOCK = {
   war: 'Avval urushni tugating', peace: "Urush yo'q", pact: 'Shartnoma kuchda', minor: 'Beklik bilan tuzilmaydi', lord: "Tomonlardan biri boshqaga bo'ysungan", full: "Ko'pi bilan 5 ta davlat",
 };
 export const HELP: [string, string][] = [
+  ['Maqsad', "Quruqlikning 60% ini egallagan davlat g'olib bo'ladi. Sizga bo'ysungan davlatlar yeri ham hisobga kiradi."],
+  ['Qissa', "Otangizni to'rt guvohdan biri sotgan. Chapdagi kitobni bossangiz, bob, guvohlar va solnoma ochiladi. Maktub va qarorlar faqat hikoyani o'zgartiradi: askar, oltin va yerga ta'sir qilmaydi."],
   ['Hujum', "Bo'sh yer yoki dushman yerini bosing. Askar chegara bo'ylab siljib, katak-katak oladi."],
   ['Askar ulushi', "Pastdagi qizil chiziqda tayyor askarning necha foizi ketishini tanlang (yoki 1–9, 0 tugmalari)."],
   ["Yana kuch qo'shish", "O'sha yerni yana bosing. Front oxirgi bosilgan tomonga tezroq suriladi."],

@@ -4,6 +4,7 @@ import { makeRelief } from '../sim/relief';
 import { Sim, type OfferKind } from '../sim/sim';
 import { cityView } from '../sim/trade';
 import { generateWorld, type World } from '../sim/worldgen';
+import { Story } from '../story/story';
 import type { AttackView, Frame, FromWorker, NationLook, ToWorker } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -12,6 +13,7 @@ const send = (m: FromWorker, move: Transferable[] = []) => self.postMessage(m, m
 let world: World | null = null;
 let worldKey = '';
 let sim: Sim | null = null;
+let story: Story | null = null;
 /** Menyu orqasidagi jonli xarita: o'yinchisiz o'ynaladigan o'yin */
 let demo = false;
 let speed = 1;
@@ -42,6 +44,7 @@ function sendWorld(w: World): void {
 function begin(s: Sim, show = false): void {
   sim = s;
   demo = show;
+  story = show ? null : new Story(s);
   citySig = '';
   roadSig = '';
   look = { nation: 0, cell: -1, city: -1 };
@@ -60,7 +63,7 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   try {
     switch (q.m) {
       case 'generate': {
-        sim = null;
+        sim = story = null;
         const w = make(q.seed, q.size, q.type, q.counts);
         sendWorld(w);
         const s = new Sim(w, { seed: q.seed, size: q.size, type: w.type, difficulty: 1, name: '', color: 0xf3eedd, ...q.counts });
@@ -83,10 +86,11 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
         break;
       }
       case 'cmd': if (sim) { sim.command(q.c); frame(sim); } break;
+      case 'story': if (sim && story) { story.command(q.c); frame(sim); } break;
       case 'look': look = q; fleet.at = -99; if (sim) frame(sim); break;
       case 'speed': speed = q.v; if (sim) frame(sim); break;
       case 'save': if (sim) send({ m: 'saved', slot: q.slot, state: sim.s }); break;
-      case 'stop': sim = null; break;
+      case 'stop': sim = story = null; break;
     }
   } catch (err) {
     send({ m: 'error', text: String((err as Error)?.stack ?? err) });
@@ -139,6 +143,7 @@ function sparse(q: Float32Array, step: number): number[] {
 
 function frame(s: Sim): void {
   const me = s.s.player, st = s.s;
+  story?.update(s.events);
   const cells = Int32Array.from(new Set(s.dirty));
   s.dirty.length = 0;
   const owners = new Uint8Array(cells.length);
@@ -186,6 +191,7 @@ function frame(s: Sim): void {
     look: look.nation ? lookAt(s, look.nation) : null,
     city: look.city >= 0 ? (() => { const c = st.cities.find((q) => q.cell === look.city && q.owner === me); return c ? cityView(s, c) : null; })() : null,
     cityPrice: s.cityPrice(st.nations[me]), started: st.nations[me].alive || st.over, over: st.over,
+    story: story?.changed ? story.view() : null,
   };
   citySig = sig;
   roadSig = roads;

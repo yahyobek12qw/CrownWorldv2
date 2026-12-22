@@ -8,6 +8,7 @@ import { absorbPockets } from './pockets';
 import { build, growCities, stepTrade, type Road, type Trader } from './trade';
 import { minorName, realmName, townName } from './names';
 import { hashSeed, Rng } from './rng';
+import type { StoryState } from '../story/types';
 import type { World } from './worldgen';
 
 export interface Nation {
@@ -161,6 +162,8 @@ export interface SimState {
   nextId: number;
   player: number;
   over: boolean;
+  /** Syujet holati. Hisob uni o'qimaydi, faqat saqlovda birga yuradi. */
+  story?: StoryState;
 }
 
 export type Command =

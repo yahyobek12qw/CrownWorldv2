@@ -2,6 +2,7 @@ import type { Counts, SizeId, WorldType } from '../config';
 import type { Label } from '../sim/labels';
 import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Post, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { CityView } from '../sim/trade';
+import type { StoryCommand, StoryView } from '../story/types';
 
 export type ToWorker =
   | { m: 'generate'; seed: string; size: SizeId; type: WorldType | 'random'; counts: Partial<Counts> }
@@ -9,6 +10,7 @@ export type ToWorker =
   | { m: 'load'; state: SimState }
   | { m: 'cmd'; c: Command }
   | { m: 'look'; nation: number; cell: number; city: number }
+  | { m: 'story'; c: StoryCommand }
   | { m: 'speed'; v: number }
   | { m: 'save'; slot: string }
   | { m: 'stop' };
@@ -43,6 +45,8 @@ export interface Frame {
   posts: Post[]; plots: { from: number; to: number; cell: number; left: number; sea: boolean }[];
   cityPrice: number; started: boolean; over: boolean;
   past: PastWar[]; traders: TraderView[]; roads: RoadView[] | null; look: NationLook | null; city: CityView | null;
+  /** o'zgarmagan bo'lsa null */
+  story: StoryView | null;
 }
 export type FromWorker =
   | WorldMsg

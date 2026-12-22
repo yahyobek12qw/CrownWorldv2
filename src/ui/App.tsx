@@ -7,6 +7,7 @@ import { Client } from '../worker/client';
 import type { City } from '../sim/sim';
 import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, PostCard, tierOf, Toasts, useEscape, Wars } from './Hud';
 import { Panel, Pennant } from './bits';
+import { Epilogue, Letter, Prologue, StoryBar, StoryBook } from './Story';
 import { Menu, VERSION } from './Menu';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
 
@@ -36,12 +37,13 @@ export function App() {
   const [trade, setTrade] = useState(false);
   const [pause, setPause] = useState(false);
   const [help, setHelp] = useState(false);
+  const [book, setBook] = useState(false);
   const [end, setEnd] = useState<{ win: boolean; by: number } | null>(null);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [hover, setHover] = useState(0);
   const [toasts, setToasts] = useState<{ id: number; text: string; bad?: boolean }[]>([]);
   const toastId = useRef(0);
-  const oldSpeed = useRef(1);
+  const oldSpeed = useRef(1), bookSpeed = useRef(1);
   const spentHints = useRef(0);
   const ruinAt = useRef(0);
 
@@ -200,7 +202,13 @@ export function App() {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, []);
-  useEscape(() => { if (card) setCard(null); else if (building || posting) setBuilding(false); else if (phase === 'play') togglePause(!pause); });
+  // Qissa o'qilayotganda o'yin turadi, yopilganda oldingi tezlikda davom etadi
+  const readBook = (open: boolean) => {
+    if (open === book) return;
+    setBook(open);
+    if (open) { bookSpeed.current = client.frame?.speed ?? 1; client.speed(0); } else client.speed(bookSpeed.current);
+  };
+  useEscape(() => { if (book) readBook(false); else if (card) setCard(null); else if (building || posting) setBuilding(false); else if (phase === 'play') togglePause(!pause); });
 
   const togglePause = (open: boolean) => {
     setPause(open);
@@ -228,7 +236,7 @@ export function App() {
   };
   const toMenu = () => {
     if (started && !client.frame?.over) client.save('auto');
-    setPhase('menu'); setPause(false); setEnd(null); setCard(null); setBuilding(false);
+    setPhase('menu'); setPause(false); setBook(false); setEnd(null); setCard(null); setBuilding(false);
     client.speed(1);
   };
   const play = () => { setPhase('play'); setEnd(null); setCard(null); client.speed(1); };
@@ -261,7 +269,7 @@ export function App() {
       <div className="ui">
       {phase === 'menu' && <Menu client={client} onPlay={play} />}
       {phase === 'play' && client.opt && <>
-        {started && <div className="left"><Board client={client} focus={focus} /><Wars client={client} focus={focus} /></div>}
+        {started && <div className="left"><Board client={client} focus={focus} /><StoryBar client={client} onOpen={() => readBook(true)} /><Wars client={client} focus={focus} /></div>}
         <div className="right"><Clock client={client} onMenu={() => togglePause(!pause)} onPause={() => client.speed(client.frame?.speed ? 0 : 1)} onHome={() => view.current?.home()} />{pause && <Panel className="paused">
           {help ? <><h3>Qanday o'ynaladi</h3><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
             <h3>To'xtatildi</h3><small>Davom etmaguningizcha o'yin qotib turadi</small>
@@ -269,10 +277,11 @@ export function App() {
             <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
             <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-saqlash</button>)}</div>
             <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
+            <button onClick={() => client.setBrief(!client.brief)}>Maktublar: {client.brief ? 'faqat muhimi' : 'hammasi'}</button>
             <button onClick={toMenu}>O'yindan chiqish</button>
             <small>Xarita urug'i: <b>{client.world?.seed}</b>, versiya {VERSION}</small>
           </>}
-        </Panel>}{started && <Offers client={client} />}</div>
+        </Panel>}{started && <Offers client={client} />}{started && !pause && <Letter client={client} focus={focus} />}</div>
         {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} posting={posting} setPosting={setPosting} go={go} ruins={ruins.length} onRuins={nextRuin} />}
         {!started && f && <Panel className="pick"><small>O'yin boshlanishi</small><i><Pennant color={client.nations[client.player]?.color ?? 0} w={9} h={13} /> {client.opt.name}</i><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Daryo bo'yi unumdorroq.</p></Panel>}
         {building && <Panel className="pick up"><small>Yangi shahar</small><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish: Esc.</p></Panel>}
@@ -282,9 +291,12 @@ export function App() {
         {started && (card && !card.city ? card.id : hover) > 0 && <HoverCard client={client} id={card && !card.city ? card.id : hover} />}
         {tip && !card && <div className="tip" style={{ left: tip.x / ui + 14, top: tip.y / ui + 16 }}>{tip.text}</div>}
       </>}
+      {phase === 'play' && !started && f && !client.demo && <Prologue client={client} />}
+      {phase === 'play' && book && <StoryBook client={client} close={() => readBook(false)} />}
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? "G'alaba!" : 'Mag\'lubiyat'}>
         <p>{end.win ? "Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi." : end.by && client.live[client.player]?.alive ? `${client.nations[end.by].name} quruqlikning 60% ini egalladi.` : `Davlatingiz quladi${end.by ? `, yerlaringiz ${client.nations[end.by].name} qo'lida` : ''}.`}</p>
+        <Epilogue client={client} />
         {mine && <p className="note">Aholi {short(mine.pop)}, vaqt {Math.floor((f?.time ?? 0) / 60)} daqiqa</p>}
         <button className="gold" onClick={toMenu}>Yangi o'yin</button>
         <button onClick={() => { setEnd(null); client.speed(1); }}>Kuzatishda davom etish</button>

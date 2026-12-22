@@ -7,6 +7,7 @@ import { TONE, type Client } from '../worker/client';
 import type { MapView } from '../render/view';
 import { Fold, Icon, Panel, Pennant, Shield } from './bits';
 import { full, short } from './scale';
+import { quote, RulerLine } from './Story';
 import { ASK_BLOCK, BLOCK_TEXT, BUILD_TEXT, clock, HELP, NOTE, OFFER_TERMS, OFFER_TEXT, TIER } from './uz';
 
 /** Davlat bilan munosabat: yozuvi va ohangi */
@@ -162,6 +163,7 @@ export function Offers({ client }: { client: Client }) {
         <div key={o.id} className={`offer ${o.kind}`}>
           {head(o.from, <em><Icon n="time" size={10} /> {clock(o.left)}</em>)}
           {what(o, true)}
+          {quote(client, o.from, o.kind, o.id) && <q>{quote(client, o.from, o.kind, o.id)}</q>}
           <p>{OFFER_TEXT[o.kind][1]}</p>
           {terms === o.id && <ul>{OFFER_TERMS[o.kind].map((t) => <li key={t}>{t}</li>)}</ul>}
           <div className="pair">
@@ -278,6 +280,7 @@ export function NationCard({ client, id, cell, share, close }: { client: Client;
   const noFleet = look?.fleet ? FLEET_WHY[look.fleet] ?? NOTE[look.fleet] : few ? 'Askar yetarli emas' : '';
   return (
     <Panel className="card nation" title={<><Pennant color={client.shade(id)} w={12} h={17} /> <b>{info.name}</b><small className={tone}>{rel}</small></>} onClose={close}>
+      <RulerLine client={client} id={id} />
       {bound ? <>
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}
         {!vassal && <button className="act danger" onClick={act(() => client.cmd({ t: 'break', to: id }))}><Icon n="sword" size={18} /><b>Mustaqillik e'lon qilish</b><small>Urush</small></button>}
