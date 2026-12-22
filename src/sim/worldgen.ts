@@ -1,4 +1,4 @@
-import { FERTILITY, SIZES, T, WORLD_TYPES, type Counts, type SizeId, type WorldType } from '../config';
+import { FERTILITY, SIZES, T, type Counts, type SizeId } from '../config';
 import { newHeap, pop, push } from './heap';
 import { hashSeed, Noise, Rng } from './rng';
 
@@ -7,7 +7,6 @@ export interface World {
   h: number;
   seed: string;
   size: SizeId;
-  type: WorldType;
   terrain: Uint8Array;
   /** 0..255: soya va balandlik uchun */
   height: Uint8Array;
@@ -16,63 +15,183 @@ export interface World {
   land: number;
   realmStarts: number[];
   minorStarts: number[];
+  /** Katta quruqliklar va orollar soni */
+  parts: [number, number];
 }
 
-const LAND_SHARE: Record<WorldType, number> = {
-  continent: 0.56, twin: 0.5, archipelago: 0.38, innersea: 0.56, ring: 0.58, valley: 0.62,
-};
-
-const smooth = (a: number, b: number, x: number) => {
+export const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
-/** Bir xil seed + tur + hajm har doim aynan bir xil dunyo beradi. */
-export function generateWorld(seed: string, size: SizeId, type: WorldType | 'random', counts: Partial<Counts> = {}): World {
-  const base = hashSeed(`${seed}|${size}`);
-  const kind = type === 'random' ? WORLD_TYPES[new Rng(base ^ 0x51ed).int(WORLD_TYPES.length)] : type;
+const rngOf = (seed: string, size: SizeId, attempt: number) => new Rng((hashSeed(`${seed}|${size}`) + Math.imul(attempt, 0x9e3779b1)) >>> 0);
+
+/** Bir xil seed + hajm har doim aynan bir xil dunyo beradi. Tayyor tur yo'q: shaklning o'zi ham urug'dan chiqadi. */
+export function generateWorld(seed: string, size: SizeId, counts: Partial<Counts> = {}): World {
   const want = { ...SIZES[size], ...counts };
   let last: World | null = null;
   for (let attempt = 0; attempt < 8; attempt++) {
-    const rng = new Rng((base + Math.imul(attempt, 0x9e3779b1)) >>> 0);
-    const world = build(rng, seed, size, kind);
-    const ok = placeStarts(world, rng, want);
-    if (ok) return world;
+    const rng = rngOf(seed, size, attempt);
+    const world = build(rng, seed, size);
+    if (placeStarts(world, rng, want)) return world;
     if (!last || world.realmStarts.length > last.realmStarts.length) last = world;
   }
   return last!;
 }
 
-function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
-  const { w, h } = SIZES[size];
-  const n = w * h;
-  const nA = new Noise(rng);
-  const nB = new Noise(rng);
-  const nC = new Noise(rng);
+/** Egri yo'l bo'ylab cho'zilgan shakl: qit'a, orollar zanjiri, ko'rfaz, bo'g'oz va tog' tizmasi shundan yasaladi. Birlik: xarita balandligi. */
+interface Arc { x: number[]; y: number[]; r: number[] }
+
+/** Tasodifiy yo'nalish. Sinus ishlatilmaydi: uning oxirgi raqami brauzerlarda farq qiladi, dunyo esa hamma joyda bir xil chiqishi kerak. */
+function heading(rng: Rng): [number, number] {
+  for (;;) {
+    const x = rng.range(-1, 1), y = rng.range(-1, 1), d = Math.sqrt(x * x + y * y);
+    if (d > 0.1 && d < 1) return [x / d, y / d];
+  }
+}
+function makeArc(rng: Rng, x: number, y: number, [dx, dy]: [number, number], step: number, steps: number, bend: number, r: number, vary: number): Arc {
+  const a: Arc = { x: [x], y: [y], r: [r] };
+  const turn = rng.range(-1, 1) * bend; // doim bir tomonga burilish yoyni, tasodifiysi ilonizini beradi
+  for (let k = 0; k < steps; k++) {
+    const t = turn + rng.range(-0.5, 0.5) * bend, nx = dx - dy * t, ny = dy + dx * t, d = Math.sqrt(nx * nx + ny * ny);
+    dx = nx / d; dy = ny / d;
+    x += dx * step; y += dy * step;
+    a.x.push(x); a.y.push(y); a.r.push(r * (1 + rng.range(-vary, vary)));
+  }
+  return a;
+}
+/** Shakl chegarasigacha masofa: ichida musbat */
+function inside(arcs: Arc[], x: number, y: number): number {
+  let best = -9;
+  for (const a of arcs) for (let k = 0; k < Math.max(1, a.x.length - 1); k++) {
+    const j = Math.min(k + 1, a.x.length - 1), ux = a.x[j] - a.x[k], uy = a.y[j] - a.y[k], len = ux * ux + uy * uy;
+    const t = len ? Math.min(1, Math.max(0, ((x - a.x[k]) * ux + (y - a.y[k]) * uy) / len)) : 0;
+    const px = x - a.x[k] - ux * t, py = y - a.y[k] - uy * t;
+    best = Math.max(best, a.r[k] + (a.r[j] - a.r[k]) * t - Math.sqrt(px * px + py * py));
+  }
+  return best;
+}
+
+/** Dunyoning rejasi: quruqlik nechta va qanday bo'laklardan iborat, suv qayerdan kesib kirgan, tog' qayerdan o'tgan. */
+function plan(rng: Rng, size: SizeId, gap = 6) {
+  const { w, h } = SIZES[size], W = w / h;
+  const share = rng.range(0.4, 0.66);
+  // Bo'laklar soni: bitta yaxlit quruqlikdan tarqoq orollargacha
+  const roll = rng.next();
+  const pieces = roll < 0.24 ? 1 : roll < 0.52 ? 2 + rng.int(2) : roll < 0.8 ? 4 + rng.int(4) : 8 + rng.int(9);
+  const apart = rng.next(); // 0: ustma-ust to'planadi, 1: bir-biridan qochadi
+  const lands: Arc[] = [];
+  for (let k = 0; k < pieces; k++) {
+    let x = 0, y = 0, best = -9;
+    for (let q = 0; q < 8; q++) {
+      const px = rng.range(0.06, 0.94) * W, py = rng.range(0.08, 0.92);
+      const v = k ? -inside(lands, px, py) * apart + rng.next() * 0.25 : -Math.abs(px / W - 0.5) - Math.abs(py - 0.5) + rng.next() * 1.4;
+      if (v > best) { best = v; x = px; y = py; }
+    }
+    const long = rng.next(), steps = long < 0.3 ? 0 : 1 + rng.int(4);
+    const r = Math.sqrt((share * W) / pieces / 3.14) * rng.range(0.45, 1.25) / Math.sqrt(1 + steps * 0.55);
+    lands.push(makeArc(rng, x, y, heading(rng), r * rng.range(0.9, 2), steps, rng.range(0, 1.1), r, 0.45));
+  }
+  for (let k = rng.int(3) * rng.int(5); k > 0; k--) {
+    const r = rng.range(0.015, 0.05);
+    lands.push(makeArc(rng, rng.next() * W, rng.next(), heading(rng), r * rng.range(2.2, 3.5), rng.int(5), 0.6, r, 0.8));
+  }
+  // Suv: ichki dengiz, chetdan kirgan ko'rfaz yoki butun xaritani kesgan bo'g'oz
+  const waters: Arc[] = [];
+  for (let k = pieces < 4 ? 1 + rng.int(5) : rng.int(3); k > 0; k--) {
+    const kind = rng.next(), side = rng.int(4), at = rng.next();
+    const x = side < 2 ? at * W : side === 2 ? 0 : W, y = side < 2 ? side : at;
+    if (kind < 0.35) waters.push(makeArc(rng, rng.range(0.15, 0.85) * W, rng.range(0.2, 0.8), heading(rng), rng.range(0.08, 0.22), rng.int(4), 0.8, rng.range(0.05, 0.19), 0.5));
+    else {
+      const [ax, ay] = heading(rng), tx = W * rng.range(0.3, 0.7) - x, ty = rng.range(0.3, 0.7) - y, d = Math.sqrt(tx * tx + ty * ty);
+      const strait = kind > 0.75;
+      waters.push(makeArc(rng, x, y, norm(tx / d + ax * 0.4, ty / d + ay * 0.4), rng.range(0.14, 0.26), strait ? 7 + rng.int(4) : 1 + rng.int(4), strait ? 0.5 : 0.8, strait ? rng.range(0.025, 0.06) : rng.range(0.05, 0.15), 0.5));
+    }
+  }
+  // Tizmalar quruqlik ustidan o'tadi
+  const ranges: Arc[] = [];
+  for (let k = rng.int(6); k > 0; k--) {
+    const a = rng.pick(lands), j = rng.int(a.x.length);
+    ranges.push(makeArc(rng, a.x[j] + rng.range(-0.8, 0.8) * a.r[j], a.y[j] + rng.range(-0.8, 0.8) * a.r[j], heading(rng), rng.range(0.07, 0.16), 1 + rng.int(7), rng.range(0.1, 0.9), 0, 0));
+  }
+  const nA = new Noise(rng), nB = new Noise(rng), nC = new Noise(rng);
   const f = 1 / 150; // xarita kattalashsa, relyef cho'zilmaydi, balki ko'payadi
+  // Yirik shakl esa xarita bilan birga kattalashadi: aks holda katta xaritalar bir xil mayda dog'lardan iborat bo'lib qoladi
+  const big = h / 500, oct = big > 1.2 ? 7 : 6;
+  const wave = (f / big) * rng.range(0.6, 1.7), bow = (f * 1.4) / big, wild = rng.range(0.45, 1.5), fjord = rng.next() < 0.45 ? rng.range(0.15, 0.6) : 0, warp = rng.range(12, 62) * big;
+  // Quruqlik xaritaning ochiq chetidan tashqariga davom etadi: orol emas, katta dunyoning bo'lagi
+  const open = [0, 0, 0, 0].map(() => (rng.next() < 0.38 ? 999 : 0));
+
+  // Shakllar siyrak to'rda hisoblanib, oraliqda silliqlanadi: har katakda qayta hisoblash juda sekin
+  const gw = Math.ceil(w / gap) + 2, gh = Math.ceil(h / gap) + 2;
+  const form = new Float32Array(gw * gh), crest = new Float32Array(gw * gh);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    const px = (x * gap) / h, py = (y * gap) / h;
+    form[y * gw + x] = Math.max(-0.26, Math.min(0.3, inside(lands, px, py), -inside(waters, px, py)));
+    crest[y * gw + x] = Math.max(-0.2, inside(ranges, px, py)) * h;
+  }
+  const at = (a: Float32Array, x: number, y: number) => {
+    const gx = Math.min(gw - 1.001, Math.max(0, x / gap)), gy = Math.min(gh - 1.001, Math.max(0, y / gap)), i = Math.floor(gx), j = Math.floor(gy), u = gx - i, v = gy - j, c = j * gw + i;
+    return (a[c] * (1 - u) + a[c + 1] * u) * (1 - v) + (a[c + gw] * (1 - u) + a[c + gw + 1] * u) * v;
+  };
+  const shift = (x: number, y: number) => [x + warp * nB.fbm(x * bow, y * bow, 3), y + warp * nC.fbm(x * bow + 50, y * bow, 3)];
+  /** Balandlik, tog'siz. Dengiz sathi keyin tanlanadi. */
+  const rise = (x: number, y: number, wx: number, wy: number) => {
+    const coast = nA.fbm(x * wave, y * wave, oct);
+    const edge = Math.min(x + open[0], y + open[1], w - 1 - x + open[2], h - 1 - y + open[3]) + 30 * coast;
+    return 2.3 * at(form, wx, wy) + coast * wild + (fjord ? fjord * nB.fbm(x * f * 4.5 + 9, y * f * 4.5, 3) : 0) - smooth(48, 0, edge) * 1.6;
+  };
+  return { w, h, f, share, nA, nB, nC, shift, rise, crest: (x: number, y: number) => at(crest, x, y), pieces };
+}
+
+/** Dunyo shaklining 32 x 20 katakli xomaki izi (1 = quruqlik). Dunyoni qurmasdan, bir zumda chiqadi. */
+const OW = 32, OH = 20;
+export function outline(seed: string, size: SizeId): Uint8Array {
+  const { w, h, share, shift, rise } = plan(rngOf(seed, size, 0), size, 25), e = new Float32Array(OW * OH);
+  for (let i = 0; i < e.length; i++) {
+    const x = (((i % OW) + 0.5) * w) / OW, y = ((Math.floor(i / OW) + 0.5) * h) / OH, [wx, wy] = shift(x, y);
+    e[i] = rise(x, y, wx, wy);
+  }
+  const cut = quantile(e, 1 - share);
+  return Uint8Array.from(e, (v) => +(v > cut));
+}
+/** Ikki dunyo shakli qanchalik o'xshash: 1 aynan bir xil, 0 umuman bog'liq emas. Ag'darilgan nusxa ham o'xshash hisoblanadi. */
+export function likeness(a: Uint8Array, b: Uint8Array): number {
+  const n = a.length;
+  let top = -1, sa = 0, sb = 0;
+  for (let i = 0; i < n; i++) { sa += a[i]; sb += b[i]; }
+  for (let flip = 0; flip < 4; flip++) {
+    let both = 0;
+    for (let i = 0; i < n; i++) {
+      const x = i % OW, y = (i - x) / OW;
+      both += a[i] & b[(flip & 2 ? OH - 1 - y : y) * OW + (flip & 1 ? OW - 1 - x : x)];
+    }
+    top = Math.max(top, (n * both - sa * sb) / Math.sqrt(sa * (n - sa) * sb * (n - sb) || 1));
+  }
+  return top;
+}
+function norm(x: number, y: number): [number, number] {
+  const d = Math.sqrt(x * x + y * y) || 1;
+  return [x / d, y / d];
+}
+
+function build(rng: Rng, seed: string, size: SizeId): World {
+  const { w, h, f, share, nA, nB, nC, shift, rise, crest, pieces } = plan(rng, size);
+  const n = w * h;
 
   // Plitalar: to'qnashgan chegaralar tog' tizmasiga aylanadi
-  const plates = Array.from({ length: 9 + rng.int(6) }, () => ({
+  const plates = Array.from({ length: 5 + rng.int(12) }, () => ({
     x: rng.next() * w, y: rng.next() * h, vx: rng.range(-1, 1), vy: rng.range(-1, 1),
   }));
-  const blobs = Array.from({ length: type === 'archipelago' ? 12 : 2 }, (_, i) =>
-    type === 'archipelago'
-      ? { x: rng.range(-0.85, 0.85), y: rng.range(-0.8, 0.8), r: rng.range(0.2, 0.42) }
-      : { x: (i ? 1 : -1) * rng.range(0.46, 0.56), y: rng.range(-0.25, 0.25), r: rng.range(0.55, 0.68) },
-  );
-  const tilt = rng.range(-0.35, 0.35);
-  // Quruqlik xaritaning bir yoki ikki chetidan tashqariga davom etadi: orol emas, katta dunyoning bo'lagi
-  const spill = type !== 'archipelago' && type !== 'twin';
-  const openX = spill && rng.next() < 0.75 ? (rng.next() < 0.5 ? -1 : 1) : 0;
-  const openY = spill && (!openX || rng.next() < 0.5) ? (rng.next() < 0.5 ? -1 : 1) : 0;
+  const crash = rng.range(0.35, 1);
+  const broad = rng.range(20, 38);
 
   const elev = new Float32Array(n);
   const mount = new Float32Array(n);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      const wx = x + 34 * nB.fbm(x * f * 1.4, y * f * 1.4, 3);
-      const wy = y + 34 * nC.fbm(x * f * 1.4 + 50, y * f * 1.4, 3);
+      const [wx, wy] = shift(x, y);
       let p1 = 0, d1 = 1e9;
       for (let k = 0; k < plates.length; k++) {
         const dx = plates[k].x - wx, dy = plates[k].y - wy;
@@ -92,40 +211,15 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
         const press = ((a.vx - b.vx) * ux + (a.vy - b.vy) * uy) / (Math.sqrt(ux * ux + uy * uy) || 1); // > 0: yaqinlashmoqda
         m = Math.max(m, Math.min(1.1, press) * (1 - gap / 30));
       }
-
-      const nx = (x / w) * 2 - 1 - openX * 0.3 + 0.16 * nB.fbm(x * f, y * f + 90, 2);
-      const ny = (y / h) * 2 - 1 - openY * 0.3 + 0.16 * nC.fbm(x * f, y * f + 40, 2);
-      const r = Math.sqrt(nx * nx + ny * ny);
-      let s: number;
-      if (type === 'twin' || type === 'archipelago') {
-        s = -0.4;
-        for (const q of blobs) {
-          const dx = nx - q.x, dy = ny - q.y;
-          s = Math.max(s, 1 - Math.sqrt(dx * dx + dy * dy * 0.8) / q.r);
-        }
-        s *= 0.8;
-      } else if (type === 'innersea') {
-        s = 0.62 - Math.abs(r - 0.76) * 1.9;
-      } else {
-        s = 0.75 - r * r * 0.95;
-        if (type === 'ring') m = Math.max(m * 0.5, 1.1 * Math.max(0, 1 - Math.abs(r - 0.52) / 0.09));
-        if (type === 'valley') {
-          const v = Math.abs(ny - tilt * nx - 0.22 * nA.at(x * f * 0.8, 7));
-          s = 0.7 - Math.max(0, r - 0.55) * 1.2 - Math.max(0, 0.06 - v) * 1.2;
-          m = Math.max(m * 0.4, 1.0 * Math.max(0, 1 - Math.abs(v - 0.42) / 0.1));
-        }
-      }
-      const coast = nA.fbm(x * f, y * f, 6);
-      const edge = Math.min(openX < 0 ? 999 : x, openY < 0 ? 999 : y, openX > 0 ? 999 : w - 1 - x, openY > 0 ? 999 : h - 1 - y) + 30 * coast;
+      m = Math.max(m * crash, 1.05 * (1 + crest(wx, wy) / broad));
       const ridge = 1 - Math.abs(nC.fbm(x * f * 3, y * f * 3, 3)) * 2.4;
       m *= 0.45 + 0.75 * ridge;
       mount[i] = m;
-      elev[i] = s * 0.75 + coast * 1.05 + m * 0.28 - smooth(48, 0, edge) * 1.6;
+      elev[i] = rise(x, y, wx, wy) + m * 0.28;
     }
   }
 
-  // Dengiz sathi: quruqlik ulushi har dunyoda barqaror bo'lsin
-  const cut = quantile(elev, 1 - LAND_SHARE[type] * rng.range(0.94, 1.06));
+  const cut = quantile(elev, 1 - share);
   const terrain = new Uint8Array(n);
   for (let i = 0; i < n; i++) terrain[i] = elev[i] > cut ? T.GRASS : T.SEA;
   const sea = new Uint8Array(n);
@@ -139,23 +233,30 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
   // Eng chetki bir katak o'yinda suv hisoblanadi (hisoblar xaritadan chiqib ketmaydi), chizishda esa qo'shnisiga o'xshaydi
   for (let i = 0; i < n; i++) if (rimOf(i, w, h) !== i) { terrain[i] = T.SEA; sea[i] = 0; }
 
-  // Tog' chegarasi: quruqlikning taxminan 10% i
-  const ml: number[] = [];
-  for (let i = 0; i < n; i += 3) if (terrain[i]) ml.push(mount[i] + 0.1 * elev[i]);
-  const mCut = Math.max(0.22, quantile(Float32Array.from(ml), 0.89));
-  const snowCut = Math.max(mCut * 1.3, quantile(Float32Array.from(ml), 0.98));
-
-  // Iqlim
+  // Iqlim: sovuq va issiq tomon har dunyoda boshqa, qor, cho'l va o'rmon ulushi ham
   const dist = coastDistance(terrain, w, h);
-  const moist = new Float32Array(n);
-  const hot = rng.range(0.42, 0.62);
+  const moist = new Float32Array(n), temp = new Float32Array(n);
+  const [cx, cy] = heading(rng), slope = rng.range(0.15, 1), wet = rng.range(0.8, 2.3), spots = rng.range(0.1, 0.5);
+  const ml: number[] = [], tl: number[] = [], wl: number[] = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
     if (!terrain[i]) continue;
-    moist[i] = 0.5 + 0.62 * nB.fbm(x * f * 1.5 + 200, y * f * 1.5, 4) + 0.16 * smooth(70, 0, dist[i]) - 0.1;
+    moist[i] = 0.5 + 0.62 * nB.fbm(x * f * wet + 200, y * f * wet, 4) + 0.16 * smooth(70, 0, dist[i]) - 0.1;
+    temp[i] = ((x / w - 0.5) * cx + (y / h - 0.5) * cy) * slope + spots * nA.fbm(x * f * 0.9 + 300, y * f * 0.9, 3) + 0.1 * nA.at(x * f * 2, y * f * 2) - Math.max(0, mount[i]) * 0.2;
+    if (i % 3 === 0) { ml.push(mount[i] + 0.1 * elev[i]); tl.push(temp[i]); wl.push(moist[i]); }
   }
+  const part = (l: number[], q: number) => quantile(Float32Array.from(l), q);
+  const rocky = rng.range(0.055, 0.15);
+  const mCut = Math.max(0.22, part(ml, 1 - rocky));
+  const snowCut = Math.max(mCut * 1.3, part(ml, 1 - rocky * rng.range(0.05, 0.3)));
+  // Unumsiz yer (qor va cho'l) ulushi cheklangan: dunyolar har xil, lekin o'sish tezligi deyarli bir xil qoladi
+  const barren = rng.range(0.02, 0.17), ice = Math.min(1, Math.max(0, rng.range(-0.3, 1.3)));
+  const cold = barren * ice > 0.01 ? part(tl, barren * ice) : -9;
+  const mild = part(tl, 0.5), swing = Math.max(0.05, part(tl, 0.95) - part(tl, 0.05));
+  const arid = rng.range(0.35, 0.75), dry = part(wl, arid), sand = (barren * (1 - ice)) / arid, hot = sand > 0.01 ? part(tl, 1 - sand) : 9;
+  const lush = part(wl, 1 - rng.range(0.1, 0.36)), bare = part(wl, rng.range(0.06, 0.28));
 
-  const { river, wide } = rivers(terrain, elev, mount, moist, w, h, nA, type === 'archipelago' ? 500 : 850);
+  const { river, wide } = rivers(terrain, elev, mount, moist, w, h, nA, pieces > 7 ? 500 : rng.range(560, 1150));
 
   let land = 0;
   const height = new Uint8Array(n);
@@ -163,34 +264,32 @@ function build(rng: Rng, seed: string, size: SizeId, type: WorldType): World {
     const i = y * w + x;
     const e = elev[i] - cut;
     if (!terrain[i]) {
-      height[i] = Math.max(0, 90 + e * 90 + 14 * nC.fbm(x * 0.03, y * 0.03, 3));
+      height[i] = Math.min(255, Math.max(0, 90 + e * 90 + 14 * nC.fbm(x * 0.03, y * 0.03, 3)));
       continue;
     }
     land++;
     const mm = mount[i] + 0.1 * elev[i];
     height[i] = Math.min(255, 100 + e * 45 + Math.max(0, mount[i]) * 115 + 12 * nC.fbm(x * 0.06, y * 0.06, 3));
-    const lat = y / h;
     const grain = nC.fbm(x * 0.05, y * 0.05, 4) * 1.15 + nA.at(x * 0.33, y * 0.33) * 0.16;
-    const temp = lat * 0.9 + 0.12 * nA.at(x * f * 2, y * f * 2) + (hot - 0.5) - Math.max(0, mount[i]) * 0.25;
-    const m = moist[i];
+    const m = moist[i], t = temp[i];
     if (river[i]) { terrain[i] = T.RIVER; height[i] = Math.max(60, height[i] - 14); continue; }
     // Mayda dog': o'rmon chetlari titilgan, o'tloqda yakka daraxtzorlar bo'ladi
     const speck = nA.at(x * 0.83 + 91, y * 0.83 + 17) * 0.17 + nC.at(x * 0.41 + 37, y * 0.41 + 53) * 0.12;
     if (mm > mCut + grain * 0.3) {
       // Yonbag'irlarda o'rmon va o'tloq aralash
       if (mm < snowCut && Math.abs(grain + speck) > 0.17) terrain[i] = grain + speck > 0 ? T.FOREST : T.STEPPE;
-      else terrain[i] = temp < 0.05 || mm > snowCut + (temp - 0.45) * 0.5 + grain * 0.2 ? T.SNOW : T.MOUNTAIN;
-    } else if (temp < 0.03 + grain * 0.05) terrain[i] = T.SNOW;
-    else if (temp > 0.62 && m + grain * 0.2 < 0.38) terrain[i] = T.DESERT;
-    else if (m > 0.62 && e < 0.12 && grain > 0.14 && wide[i]) terrain[i] = T.SWAMP;
-    else if (m + grain * 0.42 + speck > 0.62) terrain[i] = T.FOREST;
-    else if (m + grain * 0.25 + speck * 0.4 < 0.33) terrain[i] = T.STEPPE;
+      else terrain[i] = t < cold || mm > snowCut + ((t - mild) / swing) * 0.35 + grain * 0.2 ? T.SNOW : T.MOUNTAIN;
+    } else if (t < cold + grain * 0.05) terrain[i] = T.SNOW;
+    else if (t > hot && m + grain * 0.2 < dry) terrain[i] = T.DESERT;
+    else if (m > lush && e < 0.12 && grain > 0.14 && wide[i]) terrain[i] = T.SWAMP;
+    else if (m + grain * 0.42 + speck > lush) terrain[i] = T.FOREST;
+    else if (m + grain * 0.25 + speck * 0.4 < bare) terrain[i] = T.STEPPE;
     else terrain[i] = T.GRASS;
   }
-  return { w, h, seed, size, type, terrain, height, sea, land, realmStarts: [], minorStarts: [] };
+  return { w, h, seed, size, terrain, height, sea, land, realmStarts: [], minorStarts: [], parts: [0, 0] };
 }
 
-function quantile(a: Float32Array, q: number): number {
+export function quantile(a: Float32Array, q: number): number {
   const s = a.length > 60000 ? a.filter((_, i) => i % 7 === 0) : a.slice();
   s.sort();
   return s[Math.min(s.length - 1, Math.max(0, Math.floor(s.length * q)))] ?? 0;
@@ -249,7 +348,7 @@ export function coastDistance(terrain: Uint8Array, w: number, h: number): Uint8A
 }
 
 /** Suv baland joydan dengizga oqadi: chuqurlarni to'ldirib, har katakka oqim yo'nalishi topiladi. */
-function rivers(terrain: Uint8Array, elev: Float32Array, mount: Float32Array, moist: Float32Array, w: number, h: number, noise: Noise, start: number) {
+export function rivers(terrain: Uint8Array, elev: Float32Array, mount: Float32Array, moist: Float32Array, w: number, h: number, noise: Noise, start: number) {
   const n = w * h;
   const down = new Int32Array(n).fill(-1);
   const seen = new Uint8Array(n);
@@ -320,7 +419,7 @@ export function startQuality(world: World) {
 }
 
 /** Raqiblar o'xshash sifatdagi joylardan boshlaydi (farq 15% dan oshmaydi). */
-function placeStarts(world: World, rng: Rng, { realms, minors }: Counts): boolean {
+export function placeStarts(world: World, rng: Rng, { realms, minors }: Counts): boolean {
   const { w, h, terrain } = world;
   const fert = startQuality(world);
   const water = summed(w, h, (i) => (terrain[i] === T.SEA || terrain[i] === T.RIVER ? 1 : 0));
@@ -330,7 +429,9 @@ function placeStarts(world: World, rng: Rng, { realms, minors }: Counts): boolea
 
   // Kichik orolda davlat boshlanmasin
   const big = new Uint8Array(w * h);
+  world.parts = [0, 0];
   components(terrain, w, h, (land, cells) => {
+    if (land) world.parts[cells.length > world.land * 0.08 ? 0 : 1]++;
     if (land && cells.length > 2500) for (const c of cells) big[c] = 1;
   });
 

@@ -4,8 +4,8 @@ import { generateWorld } from '../src/sim/worldgen';
 import { Story } from '../src/story/story';
 import * as text from '../src/story/text';
 
-const opt = (seed: string): SimOptions => ({ seed, size: 'S', type: 'continent', difficulty: 1, name: 'Sinov', color: 0x23963a });
-const world = generateWorld('QISSA', 'S', 'continent');
+const opt = (seed: string): SimOptions => ({ seed, size: 'S', difficulty: 1, name: 'Sinov', color: 0x23963a });
+const world = generateWorld('QISSA', 'S');
 function free(sim: Sim): number {
   const { w, h } = sim;
   for (let k = 0; k < w * h; k++) {
@@ -105,7 +105,7 @@ describe('syujet', () => {
 
   it("raqib kam yoki yo'q bo'lsa ham ishlaydi", () => {
     for (const realms of [0, 1, 2]) {
-      const sim = new Sim(generateWorld('KAM', 'S', 'continent', { realms, minors: 10 }), { ...opt('KAM'), realms, minors: 10 }), story = new Story(sim);
+      const sim = new Sim(generateWorld('KAM', 'S', { realms, minors: 10 }), { ...opt('KAM'), realms, minors: 10 }), story = new Story(sim);
       sim.command({ t: 'start', cell: free(sim) });
       play(sim, story, 30);
       expect(story.st.key).toHaveLength(realms);

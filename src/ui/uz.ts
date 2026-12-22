@@ -1,10 +1,7 @@
 import type { NoteCode, OfferKind } from '../sim/sim';
-import { SITE, type Building, type SiteKind, type SizeId, type WorldType } from '../config';
+import { SITE, type Building, type SiteKind, type SizeId } from '../config';
 
 export const TIER = ['Beklik', 'Xonlik', 'Saltanat', 'Imperiya'];
-export const WORLD: Record<WorldType | 'random', string> = {
-  random: 'Tasodifiy', continent: "Yaxlit qit'a", twin: "Ikki qit'a", archipelago: 'Arxipelag', innersea: 'Ichki dengiz', ring: "Tog' halqasi", valley: 'Daryo vodiysi',
-};
 export const SIZE: Record<SizeId, string> = { S: 'Kichik', M: "O'rta", L: 'Katta' };
 export const DIFF: [string, string][] = [['Navkar', 'Oson'], ['Botir', "O'rta"], ['Bek', 'Qiyin'], ['Sulton', 'Juda qiyin']];
 export const TERRAIN = ['Dengiz', "O'tloq", "O'rmon", 'Dasht', "Cho'l", 'Botqoq', "Tog'", 'Qorli yer', 'Daryo'];

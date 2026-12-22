@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../src/sim/worldgen';
+import { oldWorld } from '../src/sim/worldgen4';
 import { holdOf, Sim, type SimOptions } from '../src/sim/sim';
 import { build, buildPrice } from '../src/sim/trade';
 import { placeSites } from '../src/sim/sites';
 import { SITE, SITE_COUNT, type SiteKind } from '../src/config';
 
 const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficulty: 1, name: 'Men', color: 0xffffff };
-const world = generateWorld(opt.seed, opt.size, opt.type);
+const world = generateWorld(opt.seed, opt.size);
 const fresh = () => new Sim(world, structuredClone(opt));
 const run = (s: Sim, sec: number) => { for (let i = 0; i < sec * 10; i++) s.step(); };
 const freeCell = (s: Sim) => {
@@ -68,6 +69,7 @@ describe("o'yin", () => {
     const s = fresh();
     s.command({ t: 'start', cell: freeCell(s) });
     run(s, 200);
+    s.countAway(); // oxirgi qadamda uyga qaytgan askar ikki marta sanalmasin
     const count = new Array(s.s.nations.length).fill(0);
     for (const o of s.s.owner) count[o]++;
     for (const n of s.s.nations) {
@@ -293,8 +295,8 @@ describe("o'yin", () => {
   });
 
   it("noyob joylar urug'dan topiladi: quruqlikda, davlat boshlanadigan joydan narida, mo'jiza bitta", () => {
-    for (const type of ['continent', 'archipelago', 'ring'] as const) {
-      const w = type === 'continent' ? world : generateWorld('joy', 'S', type), a = placeSites(w), gap = (p: number, q: number) => Math.hypot((p % w.w) - (q % w.w), Math.floor(p / w.w) - Math.floor(q / w.w));
+    for (const w of [world, generateWorld('joy', 'S'), generateWorld('joy2', 'S'), oldWorld('joy', 'S', 'archipelago')]) {
+      const a = placeSites(w), gap = (p: number, q: number) => Math.hypot((p % w.w) - (q % w.w), Math.floor(p / w.w) - Math.floor(q / w.w));
       expect(placeSites(w)).toEqual(a);
       expect(a.length).toBe(SITE_COUNT.S);
       expect(a.filter((q) => q.kind === 'wonder').length).toBe(1);

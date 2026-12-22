@@ -1,4 +1,4 @@
-import type { Counts, SiteKind, SizeId, WorldType } from '../config';
+import type { Counts, SiteKind, SizeId } from '../config';
 import type { Label } from '../sim/labels';
 import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Post, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { Site } from '../sim/sites';
@@ -6,7 +6,7 @@ import type { CityView } from '../sim/trade';
 import type { StoryCommand, StoryView } from '../story/types';
 
 export type ToWorker =
-  | { m: 'generate'; seed: string; size: SizeId; type: WorldType | 'random'; counts: Partial<Counts> }
+  | { m: 'generate'; seed: string; size: SizeId; counts: Partial<Counts> }
   | { m: 'new'; opt: SimOptions }
   | { m: 'load'; state: SimState }
   | { m: 'cmd'; c: Command }
@@ -17,7 +17,7 @@ export type ToWorker =
   | { m: 'stop' };
 
 export interface WorldMsg {
-  m: 'world'; w: number; h: number; seed: string; size: SizeId; type: WorldType; land: number;
+  m: 'world'; w: number; h: number; seed: string; size: SizeId; land: number; parts: [number, number];
   terrain: Uint8Array; height: Uint8Array; relief: Uint8Array; starts: number[];
 }
 export interface NationInfo { id: number; name: string; color: number; minor: boolean }

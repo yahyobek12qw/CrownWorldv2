@@ -5,6 +5,7 @@ import { Sim, type OfferKind } from '../sim/sim';
 import { cityView } from '../sim/trade';
 import { generateWorld, type World } from '../sim/worldgen';
 import { Story } from '../story/story';
+import { oldWorld, type OldType } from '../sim/worldgen4';
 import type { AttackView, Frame, FromWorker, NationLook, ToWorker } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -25,9 +26,9 @@ let roadSig = '';
 let look = { nation: 0, cell: -1, city: -1 };
 let fleet: { at: number; block: NationLook['fleet'] } = { at: -99, block: null };
 
-function make(seed: string, size: World['size'], type: World['type'] | 'random', counts: Partial<Counts>): World {
-  const key = `${counts.realms}/${counts.minors}`;
-  if (!world || worldKey !== key || world.seed !== seed || world.size !== size || (type !== 'random' && world.type !== type)) world = generateWorld(seed, size, type, counts);
+function make(seed: string, size: World['size'], counts: Partial<Counts>, old?: OldType): World {
+  const key = `${counts.realms}/${counts.minors}/${old}`;
+  if (!world || worldKey !== key || world.seed !== seed || world.size !== size) world = old ? oldWorld(seed, size, old, counts) : generateWorld(seed, size, counts);
   worldKey = key;
   return world;
 }
@@ -38,7 +39,7 @@ function countsOf(o: Partial<Counts>): Partial<Counts> {
 }
 
 function sendWorld(w: World): void {
-  send({ m: 'world', w: w.w, h: w.h, seed: w.seed, size: w.size, type: w.type, land: w.land, terrain: w.terrain, height: w.height, relief: makeRelief(w), starts: w.realmStarts });
+  send({ m: 'world', w: w.w, h: w.h, seed: w.seed, size: w.size, land: w.land, parts: w.parts, terrain: w.terrain, height: w.height, relief: makeRelief(w), starts: w.realmStarts });
 }
 
 function begin(s: Sim, show = false): void {
@@ -64,23 +65,21 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
     switch (q.m) {
       case 'generate': {
         sim = story = null;
-        const w = make(q.seed, q.size, q.type, q.counts);
+        const w = make(q.seed, q.size, q.counts);
         sendWorld(w);
-        const s = new Sim(w, { seed: q.seed, size: q.size, type: w.type, difficulty: 1, name: '', color: 0xf3eedd, ...q.counts });
+        const s = new Sim(w, { seed: q.seed, size: q.size, difficulty: 1, name: '', color: 0xf3eedd, ...q.counts });
         s.s.over = true;
         begin(s, true);
         break;
       }
       case 'new': {
-        const w = make(q.opt.seed, q.opt.size, q.opt.type, countsOf(q.opt));
-        // Tur aniq yozib qo'yiladi: saqlangan o'yin aynan shu dunyoni qayta quradi
-        begin(new Sim(w, { ...q.opt, type: w.type }));
+        begin(new Sim(make(q.opt.seed, q.opt.size, countsOf(q.opt)), q.opt));
         break;
       }
       case 'load': {
         world = null;
         const o = q.state.opt;
-        const w = make(o.seed, o.size, o.type, countsOf(o));
+        const w = make(o.seed, o.size, countsOf(o), o.type);
         sendWorld(w);
         begin(new Sim(w, o, q.state));
         break;

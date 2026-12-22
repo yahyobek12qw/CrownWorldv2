@@ -1,6 +1,6 @@
 import {
   CITY, DIFFICULTY, FERTILITY, GOLD, POP, POST, SITE, SIZES, T, TERRAIN_COST, TICK, VASSAL, WAR, WIN_SHARE,
-  type Building, type SiteKind, type SizeId, type WorldType,
+  type Building, type SiteKind, type SizeId,
 } from '../config';
 import { think } from './ai';
 import { newHeap, pop, push, type Heap } from './heap';
@@ -11,6 +11,7 @@ import { minorName, realmName, townName } from './names';
 import { hashSeed, Rng } from './rng';
 import type { StoryState } from '../story/types';
 import type { World } from './worldgen';
+import type { OldType } from './worldgen4';
 
 export interface Nation {
   id: number;
@@ -133,7 +134,9 @@ export type NoteCode =
   | 'sea' | 'own' | 'pact' | 'noTroops' | 'noWay' | 'boats' | 'poor' | 'cityNear' | 'cityLand' | 'taken' | 'noCoast' | 'cityBusy' | 'vassals' | 'postOwn' | 'postMax' | 'siteNear' | 'siteStart';
 
 export interface SimOptions {
-  seed: string; size: SizeId; type: WorldType | 'random'; difficulty: number; name: string; color: number;
+  seed: string; size: SizeId; difficulty: number; name: string; color: number;
+  /** Faqat 1.0 gacha saqlangan o'yinlarda bor: dunyosi eski qoida bilan quriladi */
+  type?: OldType;
   /** O'yinchi gerbi (public/art/crests.webp dagi o'rni). Hisobga ta'siri yo'q */
   crest?: number;
   /** Davlat va beklik soni; berilmasa, hajmga qarab */

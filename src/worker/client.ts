@@ -1,4 +1,4 @@
-import type { Counts, SizeId, WorldType } from '../config';
+import type { Counts, SizeId } from '../config';
 import type { City, Command, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { Label } from '../sim/labels';
 import type { StoryCommand, StoryView } from '../story/types';
@@ -52,10 +52,10 @@ export class Client {
 
   private post(m: ToWorker): void { this.worker.postMessage(m); }
 
-  generate(seed: string, size: SizeId, type: WorldType | 'random', counts: Partial<Counts> = {}): void {
+  generate(seed: string, size: SizeId, counts: Partial<Counts> = {}): void {
     this.reset();
     this.busy = true;
-    this.post({ m: 'generate', seed, size, type, counts });
+    this.post({ m: 'generate', seed, size, counts });
     this.emit();
   }
   start(opt: SimOptions): void { this.reset(); this.busy = true; this.post({ m: 'new', opt }); this.emit(); }
