@@ -4,6 +4,11 @@ import type { Label } from '../sim/labels';
 import type { Frame, FromWorker, NationInfo, NationLive, RoadView, ToWorker, WorldMsg } from './protocol';
 import { putSave } from './storage';
 
+export type Relation = 'me' | 'foe' | 'threat' | 'ally' | 'vassal' | 'none';
+/** Munosabat ranglari: dushman qizil, tahdid to'q sariq, ittifoqchi ko'k, qolganlar och va bir xil */
+export const TONE = { foe: 0xb52d24, threat: 0xc9721c, ally: 0x2f6fb3, vassal: 0x7cbf7e, none: 0xc4bfae, minor: 0xd9d5c3, me: 0x23963a } as const;
+const VIEW_KEY = 'crownworld2.colors';
+
 /** Ekran tomoni: worker bilan gaplashadi, oxirgi holatni saqlaydi. */
 export class Client {
   world: WorldMsg | null = null;
@@ -18,6 +23,8 @@ export class Client {
   opt: SimOptions | null = null;
   /** Menyu orqasidagi namuna o'yin ketyapti */
   demo = false;
+  /** true: hamma davlat o'z rangida, false: ranglar faqat munosabatni ko'rsatadi */
+  colorful = typeof localStorage !== 'undefined' && localStorage.getItem(VIEW_KEY) === '1';
   error = '';
   busy = false;
   version = 0;
@@ -50,6 +57,30 @@ export class Client {
   cmd(c: Command): void { this.post({ m: 'cmd', c }); }
   speed(v: number): void { this.post({ m: 'speed', v }); }
   save(slot: string): void { this.post({ m: 'save', slot }); }
+
+  setColorful(on: boolean): void {
+    this.colorful = on;
+    try { localStorage.setItem(VIEW_KEY, on ? '1' : '0'); } catch { /* maxfiy rejim */ }
+    this.emit();
+  }
+
+  relation(id: number): Relation {
+    const me = this.player, f = this.frame;
+    if (id === me) return 'me';
+    if (!id || !f) return 'none';
+    if (f.wars.some((w) => w.foe === id)) return 'foe';
+    if (f.plots.some((p) => p.from === id)) return 'threat';
+    if (this.live[id]?.lord === me) return 'vassal';
+    return this.live[me]?.lord === id || f.pacts.some((p) => p.with === id) ? 'ally' : 'none';
+  }
+  /** Xarita va panellarda davlat shu rangda ko'rinadi */
+  shade(id: number): number {
+    const own = this.nations[id]?.color ?? 0;
+    if (this.colorful || this.demo || !this.frame?.started) return own;
+    const r = this.relation(id);
+    if (r === 'none') return this.nations[id].minor ? TONE.minor : TONE.none;
+    return r === 'me' ? (distinct(own) ? own : TONE.me) : TONE[r];
+  }
 
   private reset(): void {
     this.post({ m: 'stop' });
@@ -106,4 +137,11 @@ export class Client {
   snapshot = (): number => this.version;
   onEvent(f: (e: SimEvent) => void): () => void { this.eventSubs.add(f); return () => { this.eventSubs.delete(f); }; }
   emit(): void { this.version++; for (const f of this.subs) f(); }
+}
+
+/** O'yinchi tanlagan rang och bo'lsa yoki dushman qizili va ittifoqchi ko'kiga o'xshasa, xaritada yashil bilan almashtiriladi */
+function distinct(c: number): boolean {
+  const r = c >> 16, g = (c >> 8) & 255, b = c & 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+  if (hi - lo < 45 || r * 0.3 + g * 0.59 + b * 0.11 > 170) return false;
+  return g === hi || (r === hi && b > g + 50);
 }

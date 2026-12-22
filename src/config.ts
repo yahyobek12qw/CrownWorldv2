@@ -76,7 +76,7 @@ export const WAR = {
   minFront: 12,
   emptyCost: 0.5,
   emptyDelay: 0.62, // bo'sh tekis katakni egallash vaqti, soniya
-  enemyDelay: 1.5,
+  enemyDelay: 1.9,
   militia: 0.035, // qo'shini yo'q yerda ham aholining shuncha qismi himoyaga chiqadi
   retreatTime: 4,
   truce: 60,
@@ -84,7 +84,13 @@ export const WAR = {
   offerTime: 45,
   boatSpeed: 5,
   maxBoats: 3,
+  beach: 1.6, // desantdan keyin shuncha marta sekinroq siljiydi
+  beachTime: 40,
+  idle: 90, // shuncha vaqt jang bo'lmasa, urush o'zi so'nadi
 };
+
+/** Qo'riqchi: chegarada turadigan qo'shin. bonus: himoyada oddiy askardan necha baravar kuchli */
+export const POST = { radius: 15, max: 8, merge: 7, bonus: 2.8, width: 24 };
 
 /** Bo'ysundirish shartlari */
 export const VASSAL = { tribute: 0.3, service: 0.05, max: 5 };
@@ -98,10 +104,13 @@ export const FERTILITY = [0, 1.25, 0.8, 0.95, 0.35, 0.55, 0.4, 0.2, 1];
 export const TIERS = [0, 0.02, 0.06, 0.15];
 export const WIN_SHARE = 0.6;
 
-/** gang: o'yinchi shuncha urushda bo'lsa, boshqa davlat unga yangi urush ochmaydi */
+/**
+ * gang: o'yinchi shuncha urushda bo'lsa, boshqa davlat unga yangi urush ochmaydi.
+ * rest: oxirgi urushdan keyin o'yinchiga tinch vaqt. warn: hujumdan oldin necha soniya qo'shin to'planib, ogohlantirish chiqadi.
+ */
 export const DIFFICULTY = [
-  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300, gang: 1 },
-  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180, gang: 1 },
-  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90, gang: 2 },
-  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45, gang: 3 },
+  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300, gang: 1, rest: 240, warn: 50 },
+  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180, gang: 1, rest: 150, warn: 40 },
+  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90, gang: 2, rest: 80, warn: 30 },
+  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45, gang: 2, rest: 40, warn: 22 },
 ];

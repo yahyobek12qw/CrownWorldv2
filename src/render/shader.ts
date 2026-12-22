@@ -34,6 +34,8 @@ uniform float uTime;
 uniform float uPlay;
 uniform float uHover;
 uniform vec4 uPick;
+uniform float uFlash;
+uniform float uRelate;
 
 // dengiz, o'tloq, o'rmon, dasht, cho'l, botqoq, tog', qor, daryo
 const vec3 LAND[9] = vec3[9](
@@ -80,7 +82,7 @@ vec3 water(vec2 p, vec2 rel, float coast, float farMap, float near) {
   col *= 1.0 + (rel.x - 0.5) * 0.55;
   col *= 1.0 + near * (hash(floor(p)) - 0.5) * 0.022;
   // Uzoqda: qadimiy xarita qog'ozi
-  vec3 paper = vec3(0.553, 0.565, 0.510) * (0.93 + 0.13 * fbm(p * 0.02)) + (rel.x - 0.5) * 0.03;
+  vec3 paper = (uRelate > 0.5 ? vec3(0.425, 0.510, 0.565) : vec3(0.553, 0.565, 0.510)) * (0.93 + 0.13 * fbm(p * 0.02)) + (rel.x - 0.5) * 0.03;
   float line = step(hash(vec2(floor(p.x / 7.0 + hash(vec2(floor(p.y / 1.6), 3.0)) * 9.0), floor(p.y / 1.6))), 0.42) * step(fract(p.y / 1.6), 0.45);
   paper *= 1.0 - 0.34 * line * smoothstep(9.0, 1.0, coast) * step(coast, 8.0);
   return mix(col, paper, farMap);
@@ -174,6 +176,9 @@ void main() {
       if (minor) k *= mix(0.88, 0.7, farMap);
       if (id == 8) k *= 0.25;
       if (id == 2) k *= mix(1.0, 0.82, pale);
+      // Munosabat ko'rinishi: o'z yerimiz, dushman va ittifoqchi yorqin, qolganlar bir tekis och
+      int bond = int(info.r * 255.0 + 0.5);
+      if (uRelate > 0.5) k = bond > 0 ? mix(max(k, 0.66), max(k, 0.42), near) : mix(0.46, 0.30, near);
       float inner = 0.0;
       for (int i = 0; i < 4; i++) {
         ivec2 q = i == 0 ? ivec2(1, 0) : i == 1 ? ivec2(-1, 0) : i == 2 ? ivec2(0, 1) : ivec2(0, -1);
@@ -200,14 +205,17 @@ void main() {
       float sp = d / px;
       int rl = int(info.r * 255.0 + 0.5), fr = int(texelFetch(uPalette, ivec2(foe, 1), 0).r * 255.0 + 0.5);
       bool war = rl == 2 && fr == 1 || rl == 1 && fr == 2;
-      float width = hot ? 2.0 : minor ? 0.8 : mix(1.25, 1.8, near);
+      bool mine = rl == 1;
+      float width = hot ? 2.0 : mine ? 2.6 : minor ? 0.8 : mix(1.25, 1.8, near);
       if (sp < width) {
         vec3 line = mix(pal.rgb * 0.42, vec3(0.50, 0.46, 0.17), pale);
         if (minor) line = vec3(0.40, 0.36, 0.22);
+        if (mine) line = sp < 1.3 ? vec3(0.99, 0.97, 0.86) : pal.rgb * 0.35;
         if (hot) line = vec3(0.97, 0.96, 0.90);
         col = mix(col, line, hot ? 0.92 : minor ? 0.55 : 0.9);
         if (war) col = mix(col, vec3(0.80, 0.22, 0.14), 0.35 + 0.25 * sin(uTime * 4.0));
       }
+      if (mine) col = mix(col, vec3(1.0, 0.98, 0.85), uFlash);
     } else col *= light;
 
     if (farMap > 0.0) {

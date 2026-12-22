@@ -22,7 +22,7 @@ const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const KEY = 'crownworld2.menu2';
 interface Prefs { name: string; hue: number; shade: number; size: SizeId; type: WorldType | 'random'; diff: number; realms: number; minors: number }
 function prefs(): Prefs {
-  const base: Prefs = { name: 'Turoniya', hue: 48, shade: 0, size: 'M', type: 'random', diff: 1, realms: SIZES.M.realms, minors: SIZES.M.minors };
+  const base: Prefs = { name: 'Turoniya', hue: 134, shade: 0.72, size: 'M', type: 'random', diff: 1, realms: SIZES.M.realms, minors: SIZES.M.minors };
   try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return base; }
 }
 
@@ -71,7 +71,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
   return (
     <>
       <aside className="menu">
-        <div className="brand"><h1>CrownWorld</h1><em>Sinov</em><small>v0.4</small></div>
+        <div className="brand"><h1>CrownWorld</h1><em>Sinov</em><small>v0.5</small></div>
         <nav>{([['new', "Yangi o'yin"], ['saves', 'Saqlanganlar'], ['help', "Qo'llanma"]] as const).map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</nav>
         {tab === 'help' ? <Help /> : tab === 'saves' ? (saves.length ? saves.map((s) => <Saved key={s.slot} s={s} open={play(s)} />) : <p className="note">Hali saqlangan o'yin yo'q. O'yin o'zi har 45 soniyada saqlanadi.</p>) : <>
           <p className="lead">Har safar yangi xarita: hech qachon takrorlanmaydi</p>

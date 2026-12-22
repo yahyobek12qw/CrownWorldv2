@@ -24,7 +24,7 @@ const cellHash = (c: number, k: number): number => {
 };
 
 interface Man { s: Sprite; x: number; y: number; tx: number; ty: number; kind: number }
-interface Squad { men: Man[]; label: BitmapText; color: number; seen: number; cx: number; cy: number }
+interface Squad { men: Man[]; label: BitmapText; color: number; ours: boolean; seen: number; cx: number; cy: number }
 interface NameTag { box: Container; letters: BitmapText[]; wide: number[]; half: number; bow: number; tb: number; tl: number; len: number; pop: BitmapText; x: number; y: number; a: number; size: number; tx: number; ty: number; ta: number; ts: number; fresh: boolean; seen: number }
 interface Fx { o: Container; t: number; life: number; kind: 'ring' | 'text' | 'cross'; x: number; y: number }
 interface CityPic {
@@ -62,6 +62,8 @@ export class MapView {
   private cities = new Map<number, CityPic>();
   private walkers = new Map<number, Walker>();
   private marks: Sprite[] = [];
+  private posts = new Map<number, { s: Sprite; label: BitmapText }>();
+  private flash = 0;
   /** Tanlangan shaharning savdo yo'llari (roads ro'yxatidagi raqamlar) */
   trail: number[] = [];
   private crown: Sprite | null = null;
@@ -165,7 +167,7 @@ export class MapView {
         map: {
           uSize: { value: new Float32Array([w, h]), type: 'vec2<f32>' }, uScale: { value: 1, type: 'f32' }, uUnit: { value: 1, type: 'f32' },
           uTime: { value: 0, type: 'f32' }, uPlay: { value: 0, type: 'f32' },
-          uHover: { value: 0, type: 'f32' }, uPick: { value: new Float32Array(4), type: 'vec4<f32>' },
+          uHover: { value: 0, type: 'f32' }, uPick: { value: new Float32Array(4), type: 'vec4<f32>' }, uFlash: { value: 0, type: 'f32' }, uRelate: { value: 0, type: 'f32' },
         },
       },
     });
@@ -184,7 +186,7 @@ export class MapView {
   }
 
   private wipe(): void {
-    for (const m of [this.squads, this.boats, this.cities, this.names, this.walkers]) m.clear();
+    for (const m of [this.squads, this.boats, this.cities, this.names, this.walkers, this.posts]) m.clear();
     for (const l of [this.townLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.fxLayer, this.walkLayer, this.markLayer]) l.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.fx = [];
     this.marks = [];
@@ -203,6 +205,22 @@ export class MapView {
   private minZoom(): number { return Math.min(this.app.screen.width / this.w, this.app.screen.height / this.h) * 0.92; }
   /** z: 1280 x 720 oynadagi masshtab, katta oynada shunga mos kattalashadi */
   focus(cell: number, z = 4.2): void { this.goal = { x: cell % this.w, y: Math.floor(cell / this.w), z: z * this.unit }; }
+  /** Butun yerimizni ekranga sig'diradi va bir necha marta yoritadi */
+  home(): void {
+    const { owner, player } = this.client, { w, h } = this;
+    let x0 = w, y0 = h, x1 = 0, y1 = 0;
+    for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (owner[y * w + x] === player) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+    if (x1 < x0) return;
+    const s = this.app.screen;
+    this.goal = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.min(5 * this.unit, (s.width * 0.6) / (x1 - x0 + 20), (s.height * 0.62) / (y1 - y0 + 20)) };
+    this.flash = 2.4;
+  }
+  /** Ekranda ko'rinayotgan to'rtburchak, katakda */
+  window(): [number, number, number, number] {
+    const s = this.app.screen, { x, y, z } = this.cam;
+    return [x - s.width / 2 / z, y - s.height / 2 / z, s.width / z, s.height / z];
+  }
+  jump(x: number, y: number): void { this.goal = { ...this.goal, x, y }; }
   get near(): number { return this.cam.z / this.unit; }
 
   begin(): void {
@@ -215,20 +233,22 @@ export class MapView {
   }
 
   private relSig = '';
+  private recolor = false;
   private paint(): void {
     const { nations, player, frame, live } = this.client;
     const lord = (id: number) => live[id]?.lord ?? 0;
-    const war = new Set(frame?.wars.map((w) => w.foe)), pact = new Set(frame?.pacts.map((p) => p.with));
-    const sig = [...war].join() + '|' + [...pact].join() + '|' + nations.length + '|' + live.map((n) => n.lord || '').join();
+    const c = this.client, plain = !c.colorful && !c.demo && !!frame?.started;
+    const sig = `${plain}|${nations.map((n) => c.relation(n.id)[0]).join('')}|${live.map((n) => n.lord || '').join()}`;
     if (sig === this.relSig && this.pal[player * 4 + 3]) return;
     this.relSig = sig;
+    this.recolor = true;
     for (const n of nations) {
-      const l = lord(n.id), k = l ? nations[l].color : n.color;
-      // Bo'ysungan davlat hukmdorining ochroq rangida
-      const mix = (sh: number) => { const a = (n.color >> sh) & 255, b = (k >> sh) & 255; return l ? Math.round((a * 0.4 + b * 0.6) * 0.84 + 36) : a; };
+      const l = lord(n.id), k = l ? nations[l].color : n.color, shade = c.shade(n.id);
+      // Rangli ko'rinishda bo'ysungan davlat hukmdorining ochroq rangida
+      const mix = (sh: number) => { const a = (n.color >> sh) & 255, b = (k >> sh) & 255; return plain ? (shade >> sh) & 255 : l ? Math.round((a * 0.4 + b * 0.6) * 0.84 + 36) : a; };
       this.pal.set([mix(16), mix(8), mix(0), 255], n.id * 4);
-      const rel = n.id === player ? 1 : war.has(n.id) ? 2 : pact.has(n.id) || (l && l === player) || lord(player) === n.id ? 3 : 0;
-      this.pal.set([n.id ? rel : 0, n.minor && !l ? 255 : 0, 0, 255], (256 + n.id) * 4);
+      const r = c.relation(n.id), rel = r === 'me' ? 1 : r === 'foe' ? 2 : r === 'none' ? 0 : 3;
+      this.pal.set([n.id ? rel : 0, n.minor && !l && !rel ? 255 : 0, 0, 255], (256 + n.id) * 4);
     }
     this.palSrc?.update();
   }
@@ -249,7 +269,7 @@ export class MapView {
     for (const b of f.boats) {
       let v = this.boats.get(b.id);
       if (!v) {
-        const s = new Sprite(this.art.boat(this.client.nations[b.from].color));
+        const s = new Sprite(this.art.boat(this.client.shade(b.from)));
         s.anchor.set(0.5, 0.8);
         const label = this.text(0xffffff);
         this.unitLayer.addChild(s);
@@ -264,6 +284,7 @@ export class MapView {
       v.label.text = b.from === this.client.player ? short(b.troops) : '';
     }
     for (const [id, v] of this.boats) if (v.seen !== this.stamp) { v.s.destroy(); v.label.destroy(); this.boats.delete(id); }
+    if (this.recolor) { this.recolor = false; if (this.client.cities.length) this.setCities(); }
     this.setMarks(f);
     this.setTraders(f.traders);
     if (f.roads) this.setRoads();
@@ -291,15 +312,17 @@ export class MapView {
   }
 
   private squad(a: AttackView): void {
-    const color = this.client.nations[a.from].color;
+    const color = this.client.shade(a.from);
     let q = this.squads.get(a.id);
     if (!q) {
       const label = this.text(0xffffff);
       this.nameLayer.addChild(label);
-      q = { men: [], label, color, seen: 0, cx: 0, cy: 0 };
+      q = { men: [], label, color, ours: false, seen: 0, cx: 0, cy: 0 };
       this.squads.set(a.id, q);
     }
     q.seen = this.stamp;
+    q.color = color;
+    q.ours = a.from === this.client.player || a.to === this.client.player;
     if (!a.pts.length) return;
     const mine = a.from === this.client.player || a.to === this.client.player;
     const want = Math.max(2, Math.min(mine ? 32 : 14, Math.ceil(Math.sqrt(a.troops) / 4), a.pts.length));
@@ -354,18 +377,31 @@ export class MapView {
       if (a.from === me) put(this.art.target, a.tx, a.ty);
       else if (a.to === me && a.troops > 20) put(this.art.alarm, a.x, a.y);
     }
+    for (const p of f.plots) put(this.art.alarm, p.cell % this.w, Math.floor(p.cell / this.w));
     for (const o of f.offers) if (o.kind === 'submit') {
       const l = this.client.labels.find((q) => q.n === o.from);
       if (l) put(this.art.white, l.x, l.y - 3, true);
     }
     for (; i < this.marks.length; i++) this.marks[i].visible = false;
+    const live = new Set(f.posts.map((p) => p.id));
+    for (const p of f.posts) {
+      let v = this.posts.get(p.id);
+      if (!v) {
+        v = { s: new Sprite({ texture: this.art.post, anchor: 0.5 }), label: this.text(0xffffff) };
+        this.markLayer.addChild(v.s, v.label);
+        this.posts.set(p.id, v);
+      }
+      v.s.position.set((p.cell % this.w) + 0.5, Math.floor(p.cell / this.w) + 0.5);
+      v.label.text = short(p.troops);
+    }
+    for (const [id, v] of this.posts) if (!live.has(id)) { v.s.destroy(); v.label.destroy(); this.posts.delete(id); }
   }
 
   private setTraders(list: TraderView[]): void {
     for (const t of list) {
       let v = this.walkers.get(t.id);
       if (!v) {
-        const s = new Sprite(t.sea ? this.art.boat(this.client.nations[t.owner].color) : this.art.cart(this.client.nations[t.owner].color)[0]);
+        const s = new Sprite(t.sea ? this.art.boat(this.client.shade(t.owner)) : this.art.cart(this.client.shade(t.owner))[0]);
         s.anchor.set(0.5, 0.85);
         this.walkLayer.addChild(s);
         v = { s, x: t.x, y: t.y, tx: t.x, ty: t.y, seen: 0, sea: t.sea, owner: t.owner };
@@ -433,8 +469,8 @@ export class MapView {
         this.cities.set(c.cell, v);
       }
       v.c = c;
-      v.cloth.tint = this.client.nations[c.owner].color;
-      v.rim.tint = dark(this.client.nations[c.owner].color);
+      v.cloth.tint = this.client.shade(c.owner);
+      v.rim.tint = dark(this.client.shade(c.owner));
       if (v.label.text !== c.name) v.label.text = c.name;
       const pop = c.ruin ? 'xaroba' : short(c.pop);
       if (v.count.text !== pop) v.count.text = pop;
@@ -467,6 +503,7 @@ export class MapView {
     this.leader = top;
     for (const l of labels) {
       // Yeri bo'linib ketgan davlatning har bo'lagida o'z yozuvi bor
+      if (count.has(l.n) && !this.client.colorful && !['me', 'foe'].includes(this.client.relation(l.n))) continue;
       const part = count.get(l.n) ?? 0, key = l.n + part * 1000;
       count.set(l.n, part + 1);
       let v = this.names.get(key);
@@ -628,6 +665,9 @@ export class MapView {
     u.uTime = this.time;
     u.uPlay = this.client.frame?.started || this.client.demo ? 1 : 0;
     u.uHover = this.hover;
+    this.flash = Math.max(0, this.flash - dt);
+    u.uFlash = this.flash > 0 ? 0.55 * Math.abs(Math.sin(this.flash * 4)) : 0;
+    u.uRelate = !this.client.colorful && !this.client.demo && this.client.frame?.started ? 1 : 0;
     const pk = this.pick;
     u.uPick.set(pk ? [pk.cell % this.w, Math.floor(pk.cell / this.w), pk.r, pk.own ? 2 : 1] : [0, 0, 0, 0]);
     if (this.ownerDirty) { this.ownerDirty = false; this.ownerSrc!.update(); }
@@ -646,11 +686,16 @@ export class MapView {
     const war = new Set(this.client.frame?.wars.map((w) => w.foe)), sw = this.app.screen.width / 2 / z + 8, sh = this.app.screen.height / 2 / z + 8;
     let made = 0;
     this.townLayer.visible = close;
-    for (const v of this.cities.values()) {
+    const boxes: number[][] = [], idle = this.client.demo;
+    const rank = (c: City) => (c.owner === this.client.player ? 0 : war.has(c.owner) ? 1 : lordOf(c.owner) === this.client.player ? 2 : 3) * 2 + (c.capital ? 0 : 1);
+    for (const v of [...this.cities.values()].sort((a, b) => rank(a.c) - rank(b.c) || b.c.pop - a.c.pop)) {
       const c = v.c, siege = !c.ruin && now - c.hit < 6, foe = war.has(c.owner), inView = Math.abs(v.x - this.cam.x) < sw && Math.abs(v.y - this.cam.y) < sh;
       v.box.visible = v.label.visible = v.count.visible = v.siege.visible = false;
       if (v.land) v.land.visible = inView;
       if (!inView || (!this.client.demo && !this.client.frame?.started && !close)) continue;
+      // Uzoqdan faqat o'z shaharlarimiz va muhim poytaxtlar, yaqinlashgan sari qolganlari ham chiqadi
+      const mine = c.owner === this.client.player, near = rank(c) < 6;
+      if (!idle && !siege && !close && (c.ruin ? Z < 4.6 : Z < 2.8 ? !mine && !(near && c.capital) : Z < 5 && !near && !c.capital)) continue;
       const walls = c.b.walls !== undefined && c.b.walls <= now;
       if (close && made < 2) {
         const sig = `${c.level}${walls}${c.ruin}${c.capital}`;
@@ -687,11 +732,16 @@ export class MapView {
         v.hamlet.scale.set(0.9 + c.level * 0.12);
         high = 23 + (star ? 2 : 0) + (big ? 1.5 : 0);
       }
-      const at = v.y - (high * U) / z, show = Z > 2.1 || c.capital || siege;
+      const at = v.y - (high * U) / z, show = siege || (mine ? Z > 2.8 || c.capital : near ? Z > 2.8 : Z > 4.6) || idle;
       v.siege.texture = siege || foe || !ally ? this.art.swords : this.art.hut;
       if (!show) { v.siege.visible = siege; v.siege.position.set(v.x, v.y - (16 * U) / z); v.siege.scale.set(U / z); continue; }
+      const wide = (v.label.width * ((Z < 3 ? 10.5 : 11.5) * U)) / LABEL / z / (v.label.scale.x || 1) / 2 + (3 * U) / z, tall = (13 * U) / z;
+      const box = [v.x - wide, at - tall * 0.6, v.x + wide, at + tall * 1.6];
+      if (!close && !siege && (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]) || ((!mine || Z < 3.4) && this.underName(v.x, at)))) continue;
+      boxes.push(box);
       const size = ((Z < 3 ? 10.5 : 11.5) * U) / LABEL / z;
-      v.label.visible = v.count.visible = true;
+      v.label.visible = true;
+      v.count.visible = mine || siege || Z > 5 || idle;
       v.label.position.set(v.x, at);
       v.count.position.set(v.x, at + (12.5 * U) / z);
       v.label.scale.set(size);
@@ -715,6 +765,17 @@ export class MapView {
     this.townLayer.addChildAt(v.land, 0);
   }
 
+  /** Shahar yozuvi biror davlat nomining ustiga tushib qoladimi */
+  private underName(x: number, y: number): boolean {
+    for (const v of this.names.values()) {
+      if (!v.box.visible || v.box.alpha < 0.3) continue;
+      const dx = x - v.x, dy = y - v.y, c = Math.cos(v.a), s = Math.sin(v.a), lx = Math.abs(dx * c + dy * s);
+      const ly = -dx * s + dy * c - v.bow * Math.min(1.6, (lx / (v.half * 0.9 || 1)) ** 2);
+      if (lx < v.half + v.size * 0.4 && Math.abs(ly) < v.size * 0.8) return true;
+    }
+    return false;
+  }
+
   private updateUnits(z: number, dt: number): void {
     const k = 1 - Math.exp(-dt * 5);
     const Z = this.near, U = this.unit, px = U / z, tiny = Z < 11;
@@ -730,7 +791,7 @@ export class MapView {
         m.s.texture = tiny ? this.art.mini(q.color, m.kind) : this.art.soldier(q.color, m.kind)[moving ? (flip + i) % 2 : 0];
         m.s.position.set(m.x, m.y - (moving && (flip + i) % 2 ? 0.7 * px : 0));
         m.s.scale.set(Math.abs(dx) > 0.05 && dx < 0 ? -size : size, size);
-        m.s.visible = Z > 2.6 || i % 3 === 0;
+        m.s.visible = q.ours ? Z > 2.6 || i % 3 === 0 : Z > 4;
       }
       q.label.visible = q.label.text !== '';
       q.label.position.set(q.cx, q.cy - (tiny ? 13 : 24) * px);
@@ -738,16 +799,22 @@ export class MapView {
     }
     const flip2 = Math.floor(this.time * 4) % 2, near = Z > 3;
     if (this.roadNear !== null && this.roadNear !== Z > CLOSE - 1) this.setRoads();
-    this.roadLayer.visible = near;
+    this.roadLayer.visible = Z > 5;
     for (const v of this.walkers.values()) {
       v.x += (v.tx - v.x) * k;
       v.y += (v.ty - v.y) * k;
-      v.s.visible = near || (v.sea && v.owner === this.client.player && Z > 1.6);
+      v.s.visible = v.owner === this.client.player ? near : Z > 7;
       if (!v.s.visible) continue;
       const q = v.sea ? Math.max(1.3 / 26, 0.62 * px) : Math.max(1.05 / 22, 0.55 * px);
-      if (!v.sea) v.s.texture = this.art.cart(this.client.nations[v.owner].color)[flip2];
+      if (!v.sea) v.s.texture = this.art.cart(this.client.shade(v.owner))[flip2];
       v.s.scale.set(v.s.scale.x < 0 ? -q : q, q);
       v.s.position.set(v.x, v.y);
+    }
+    for (const v of this.posts.values()) {
+      v.s.scale.set((Z < 3 ? 0.8 : 1.05) * px);
+      v.label.position.set(v.s.x, v.s.y + 18 * px);
+      v.label.scale.set((11.5 / LABEL) * px);
+      v.label.visible = Z > 2.4;
     }
     for (const m of this.marks) if (m.visible) {
       const bad = m.texture === this.art.alarm;
@@ -768,7 +835,8 @@ export class MapView {
     const k = 1 - Math.exp(-dt * 3), U = this.unit;
     this.crown ??= this.markLayer.addChild(new Sprite({ texture: this.art.crown, anchor: { x: 0.5, y: 1 } }));
     this.crown.visible = false;
-    for (const [id, v] of this.names) {
+    for (const [key, v] of this.names) {
+      const id = key % 1000, bond = this.client.relation(id), dull = bond === 'none' && !this.client.demo && !!this.client.frame?.started;
       v.x += (v.tx - v.x) * k;
       v.y += (v.ty - v.y) * k;
       v.a += (v.ta - v.a) * k;
@@ -776,7 +844,7 @@ export class MapView {
       v.bow += (v.tb - v.bow) * k;
       v.len += (v.tl - v.len) * k;
       const px = (v.size * z) / U;
-      v.box.visible = px > 5;
+      v.box.visible = px > (dull ? (this.client.nations[id].minor ? 13 : 9) : 5);
       if (!v.box.visible) continue;
       v.box.position.set(v.x, v.y);
       v.box.rotation = v.a;
@@ -794,9 +862,10 @@ export class MapView {
       v.pop.scale.set(small / 40);
       v.pop.position.set(0, v.bow * 0.1 + v.size * 0.52 + small * 0.3);
       v.pop.alpha = 0.72;
-      v.pop.visible = px > 15;
+      v.pop.visible = px > 15 && (!dull || z / U > 3.4);
       v.box.alpha = px > 130 ? Math.max(0.16 * Math.max(0, Math.min(1, (13 - z / U) / 4)), 0.92 - (px - 130) / 170) : Math.min(0.92, (px - 4) / 4);
-      if (id === this.leader && px > 10) {
+      if (dull) v.box.alpha *= 0.72;
+      if (key === this.leader && px > 10) {
         const s = (Math.max(0.7, Math.min(1.5, px / 40)) * U) / z;
         this.crown.visible = true;
         this.crown.scale.set(s);

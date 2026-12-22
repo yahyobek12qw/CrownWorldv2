@@ -194,4 +194,51 @@ describe("o'yin", () => {
     run(s, 4);
     expect(s.s.owner[151 * s.w + 231]).toBe(2);
   });
+
+  it("raqib o'yinchiga ogohlantirmasdan urush ochmaydi va urushlar soni chegaradan oshmaydi", () => {
+    const s = fresh();
+    s.command({ t: 'start', cell: freeCell(s) });
+    const me = s.s.player, plots = new Map<number, number>();
+    let sudden = 0, most = 0, seen = 0;
+    for (let i = 0; i < 12000 && s.s.nations[me].alive; i++) {
+      s.step();
+      for (const e of s.events) {
+        if (e.k === 'plot') { plots.set(e.by, s.time); seen++; }
+        if (e.k === 'war' && e.b === me && !(s.time - (plots.get(e.a) ?? -999) < 120)) sudden++;
+      }
+      s.events = [];
+      most = Math.max(most, s.s.wars.filter((w) => !w.minor && (w.a === me || w.b === me)).length);
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(sudden).toBe(0);
+    expect(most).toBeLessThanOrEqual(1);
+  });
+
+  it("qo'riqchi turgan chegara sekinroq qo'ldan ketadi, chaqirib olinsa askar qaytadi", () => {
+    const lost = (guard: boolean) => {
+      const { s, a, b } = duel(16000, 9000);
+      const cell = 150 * s.w + 303;
+      if (guard) expect(s.station(b, cell, 5000)).toBeNull();
+      s.attack(a.id, b.id, 16000, cell);
+      a.ready = 0;
+      let n = 0;
+      run(s, 25);
+      for (let y = 138; y < 163; y++) for (let x = 300; x < 400; x++) if (s.s.owner[y * s.w + x] === a.id) n++;
+      return n;
+    };
+    expect(lost(true)).toBeLessThan(lost(false) * 0.7);
+    const { s, b } = duel(1000, 8000);
+    b.human = true; s.s.player = b.id;
+    s.command({ t: 'post', cell: 150 * s.w + 303, share: 0.5 });
+    expect(b.ready).toBe(4000);
+    s.command({ t: 'unpost', id: s.s.posts[0].id });
+    expect(b.ready).toBe(8000);
+  });
+
+  it("jangsiz qolgan urush o'zi so'nadi", () => {
+    const { s, a, b } = duel(5000, 5000);
+    s.attack(a.id, b.id, 20, 150 * s.w + 300);
+    run(s, 130);
+    expect(s.warOf(a.id, b.id)).toBeUndefined();
+  });
 });

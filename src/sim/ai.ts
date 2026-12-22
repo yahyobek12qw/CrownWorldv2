@@ -56,6 +56,7 @@ export function think(sim: Sim, n: Nation): void {
   else if (n.lord && s.nations[n.lord].human && rng.next() < 0.01 && sim.might(n) > sim.might(s.nations[n.lord]) * 1.5) sim.rebel(n);
 
   // 4. Yangi nishon
+  if (advance(sim, n)) return;
   const early = sim.time < diff.grace;
   if (threat < n.ready * 0.6 && n.ready > n.pop * 0.17) {
     let best = 0, score = 0;
@@ -71,7 +72,8 @@ export function think(sim: Sim, n: Nation): void {
       if (!m.minor && !atWar && (rest < 200 || n.lord)) continue;
       if (!m.minor && !atWar && wars >= 1 + (n.bold > 0.6 ? 1 : 0)) continue;
       // Allaqachon ikki urushda turgan davlatga hamma birdan yopirilmaydi
-      if (!m.minor && !atWar && s.wars.filter((q) => !q.minor && (q.a === m.id || q.b === m.id)).length >= (m.human ? diff.gang : 2)) continue;
+      if (!m.minor && !atWar && s.wars.filter((q) => !q.minor && (q.a === m.id || q.b === m.id)).length >= 2) continue;
+      if (!m.minor && !atWar && !mayThreaten(sim, m)) continue;
       const def = m.ready + sim.away[m.id] * 0.5 + m.pop * 0.03 + 50;
       const ratio = (n.ready * 0.75) / def;
       const nerve = (m.minor ? 2.5 - n.bold * 0.7 - Math.min(0.5, sim.time / 1500) : (diff.nerve - n.bold * 0.5) * calm) * (atWar ? 0.6 : 1);
@@ -79,7 +81,8 @@ export function think(sim: Sim, n: Nation): void {
       const v = Math.min(4, ratio) * Math.min(3, 0.6 + edge / 60) * (m.human ? diff.onPlayer : 1) * (atWar ? 1.6 : 1) * rng.range(0.6, 1.4);
       if (v > score) { score = v; best = m.id; }
     }
-    if (best) hit(sim, n, best, s.nations[best].minor ? 0.4 : 0.7);
+    if (best && !sim.warOf(n.id, best) && playerOf(sim, s.nations[best])) plot(sim, n, best, edgeCell(sim, n, best), false);
+    else if (best) hit(sim, n, best, s.nations[best].minor ? 0.4 : 0.7);
     else if (rng.next() < 0.12 && !s.boats.some((b) => b.from === n.id)) overseas(sim, n, early);
   }
 
@@ -98,6 +101,45 @@ export function think(sim: Sim, n: Nation): void {
     }
   }
 }
+
+/** Shu davlatga tegish o'yinchiga tegish degani: o'yinchining o'zi yoki unga bo'ysungan davlat */
+function playerOf(sim: Sim, m: Nation): Nation | null {
+  const h = m.human ? m : sim.s.nations[m.lord];
+  return h?.human && h.alive ? h : null;
+}
+
+/** O'yinchiga bir vaqtda ko'pchilik yopirilmaydi va urushlar orasida nafas olishga vaqt beriladi */
+function mayThreaten(sim: Sim, m: Nation): boolean {
+  const h = playerOf(sim, m), { s } = sim, diff = DIFFICULTY[s.opt.difficulty];
+  if (!h) return true;
+  const wars = s.wars.filter((w) => !w.minor && (w.a === h.id || w.b === h.id)).length;
+  return sim.time >= diff.grace && wars + s.plots.length < diff.gang && (h.lastWar === 0 || sim.time - h.lastWar > diff.rest);
+}
+
+/** O'yinchiga hujum birdan boshlanmaydi: qo'shin chegarada to'planadi, o'yinchi buni ko'radi va tayyorlanadi */
+function plot(sim: Sim, n: Nation, to: number, cell: number, sea: boolean): void {
+  if (cell < 0) return;
+  const sec = DIFFICULTY[sim.s.opt.difficulty].warn;
+  sim.s.plots.push({ from: n.id, to, cell, at: sim.time + sec, sea });
+  sim.events.push({ k: 'plot', by: n.id, to, cell, sec, sea });
+}
+
+/** Tayyorgarlikdagi davlat: vaqti kelsa, kuchini qayta chamalaydi. true = hozir boshqa nishon qidirmaydi */
+function advance(sim: Sim, n: Nation): boolean {
+  const { s } = sim, p = s.plots.find((q) => q.from === n.id);
+  if (!p) return false;
+  if (sim.time < p.at) return true;
+  s.plots = s.plots.filter((q) => q !== p);
+  const m = s.nations[p.to], posts = s.posts.reduce((a, q) => a + (q.owner === m.id ? q.troops : 0), 0);
+  const def = m.ready + posts * 1.5 + (sim.away[m.id] - posts) * 0.5 + m.pop * 0.03 + 50;
+  const cell = p.sea ? (s.owner[p.cell] === m.id ? p.cell : -1) : edgeCell(sim, n, m.id);
+  if (!m.alive || n.lord || cell < 0 || sim.pactOf(n.id, m.id) || n.ready * 0.75 < def * 1.05) sim.events.push({ k: 'plotOff', by: n.id });
+  else if (p.sea) sim.sail(n, cell, Math.floor(n.ready * 0.5), SEA_REACH);
+  else hit(sim, n, m.id, 0.7);
+  return true;
+}
+/** Kema bilan bundan uzoqdagi davlatga hujum qilinmaydi, katakda */
+const SEA_REACH = 130, SEA_FREE = 260;
 
 function hit(sim: Sim, n: Nation, to: number, share: number): void {
   if (sim.pactOf(n.id, to)) return;
@@ -149,14 +191,20 @@ function improve(sim: Sim, n: Nation): void {
   for (const b of order) if (!blocked(c, b)) { if (n.gold > BUILD[b].price * 1.1) build(sim, c, b); return; }
 }
 
+/** Dengiz ortidagi yaqin yer: bo'sh joy yoki zaif qo'shni. Dunyoning narigi chetiga hech kim bormaydi. */
 function overseas(sim: Sim, n: Nation, early: boolean): void {
+  const { s, rng, w, h } = sim, R = 110, war = s.wars.some((q) => !q.minor && (q.a === n.id || q.b === n.id));
   for (let k = 0; k < 40; k++) {
-    const c = sim.rng.int(sim.w * sim.h);
-    const to = sim.s.owner[c];
+    const x = n.x0 - R + rng.int(n.x1 - n.x0 + 1 + 2 * R), y = n.y0 - R + rng.int(n.y1 - n.y0 + 1 + 2 * R);
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    const c = y * w + x, to = s.owner[c];
     if (!sim.terrain[c] || to === n.id) continue;
-    const m = sim.s.nations[to];
-    if (to && (m.ready * 1.6 > n.ready * 0.6 || sim.pactOf(n.id, to) || (m.human && early))) continue;
-    sim.order(n, c, Math.floor(n.ready * 0.6));
+    if (!to) { sim.sail(n, c, Math.floor(n.ready * 0.5), SEA_FREE); return; }
+    const m = s.nations[to], atWar = !!sim.warOf(n.id, to);
+    if (m.ready * 1.6 > n.ready * 0.6 || sim.pactOf(n.id, to)) continue;
+    if (!m.minor && !atWar && (early || war || n.lord || sim.time - n.lastWar < 200 || !mayThreaten(sim, m))) continue;
+    if (!atWar && playerOf(sim, m)) { if (!sim.fleetBlock(n, c)) plot(sim, n, to, c, true); return; }
+    sim.sail(n, c, Math.floor(n.ready * 0.5), SEA_REACH);
     return;
   }
 }

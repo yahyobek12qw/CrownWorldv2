@@ -175,6 +175,7 @@ function frame(s: Sim): void {
       };
     }),
     past: st.past,
+    posts: st.posts.filter((p) => p.owner === me).map((p) => ({ ...p })), plots: st.plots.map(({ at, ...p }) => ({ ...p, left: at - s.time })),
     traders: st.traders.map((t) => {
       const p = st.roads[t.road].path, home = st.roads[t.road].a === t.from, k = Math.max(0, Math.min(p.length - 1, home ? t.pos : p.length - 1 - t.pos));
       const i = Math.floor(k), j = Math.min(p.length - 1, i + 1), q = k - i, c = curve(p, s.w), ax = c[i * 2], ay = c[i * 2 + 1], bx = c[j * 2], by = c[j * 2 + 1];

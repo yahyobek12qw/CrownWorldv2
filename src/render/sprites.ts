@@ -273,6 +273,13 @@ function alarm(): Pen {
   p.e('#7d1f18', 7, 7, 5.6, 5.6).e('#c8412f', 7, 7, 4.6, 4.6).r('#fff3d6', 6, 3, 2, 5).r('#fff3d6', 6, 10, 2, 2);
   return p.outline();
 }
+/** Qo'riqchi: qalqon ustida minora */
+function post(): Pen {
+  const p = new Pen(22, 24);
+  p.r('#2f7d3f', 3, 2, 16, 11).r('#2f7d3f', 4, 13, 14, 3).r('#2f7d3f', 6, 16, 10, 2).r('#2f7d3f', 8, 18, 6, 2).r('#4fa65f', 3, 2, 3, 11).r('#1f5a2c', 16, 2, 3, 11);
+  p.r('#f6eed8', 7, 7, 8, 8).r('#f6eed8', 6, 5, 2, 3).r('#f6eed8', 10, 5, 2, 3).r('#f6eed8', 14, 5, 2, 3).r('#5b4a36', 10, 11, 2, 4);
+  return p.outline('#120e0b');
+}
 function crown(): Pen {
   const p = new Pen(22, 17);
   p.r(INK.gold, 3, 9, 16, 5).r(INK.gold2, 3, 13, 16, 1).r(INK.gold, 3, 4, 2, 6).r(INK.gold, 17, 4, 2, 6).r(INK.gold, 9, 3, 4, 7).r(INK.gold, 6, 7, 2, 3).r(INK.gold, 14, 7, 2, 3);
@@ -345,6 +352,7 @@ export class Art {
   hut = hut().tex();
   coin = coin().tex();
   alarm = alarm().tex();
+  post = post().tex();
   crown = crown().tex();
   pier = pier().tex();
   bridge = bridge().tex();

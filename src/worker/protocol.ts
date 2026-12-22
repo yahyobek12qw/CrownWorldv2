@@ -1,6 +1,6 @@
 import type { Counts, SizeId, WorldType } from '../config';
 import type { Label } from '../sim/labels';
-import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
+import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Post, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
 import type { CityView } from '../sim/trade';
 
 export type ToWorker =
@@ -39,6 +39,8 @@ export interface Frame {
   m: 'frame'; time: number; speed: number; cells: Int32Array; owners: Uint8Array;
   nations: NationLive[]; attacks: AttackView[]; boats: BoatView[]; cities: City[] | null; events: SimEvent[];
   offers: (Offer & { left: number })[]; pacts: { with: number; left: number }[]; wars: WarView[]; labels: Label[] | null;
+  /** o'yinchining qo'riqchilari va unga tayyorlanayotgan hujumlar */
+  posts: Post[]; plots: { from: number; to: number; cell: number; left: number; sea: boolean }[];
   cityPrice: number; started: boolean; over: boolean;
   past: PastWar[]; traders: TraderView[]; roads: RoadView[] | null; look: NationLook | null; city: CityView | null;
 }
