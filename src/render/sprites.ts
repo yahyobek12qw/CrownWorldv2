@@ -1,4 +1,5 @@
 import { Texture } from 'pixi.js';
+import type { PolkType } from '../config';
 
 /** Barcha rasm shu yerda, kod bilan piksel-piksel chiziladi. Umumiy palitra: */
 export const INK = {
@@ -219,6 +220,83 @@ function soldier(color: number, kind: number, step: number): Pen {
   }
   return p.outline().shade(1, 1, 0.32);
 }
+/** Polk askari: har turi shakli bilan ajraladi, davlat rangi faqat kiyimida */
+function trooper(color: number, t: PolkType, step: number): Pen {
+  const p = new Pen(22, 20), a = css(color), b = dim(color, 0.68), c = dim(color, 1.28);
+  const legs = (x: number) => p.r(INK.wood2, x - step, 16, 2, 2).r(INK.wood2, x + 3 + step, 16, 2, 2);
+  const body = (x: number, coat = a, lit = c, low = b) => p.r(coat, x, 9, 7, 7).r(lit, x, 9, 2, 6).r(low, x, 14, 7, 2);
+  const horse = (dark: string, lit: string) => {
+    p.r(dark, 3, 11, 13, 4).r(lit, 3, 11, 12, 2).r(dark, 14, 7, 3, 6).r(lit, 15, 7, 4, 2).r(INK.wood2, 2, 11, 1, 4);
+    p.r(INK.wood2, 4 + step, 15, 1, 3).r(INK.wood2, 13 - step, 15, 1, 3).r(INK.wood2, 8 - step, 15, 1, 3);
+  };
+  const head = (x: number, y: number, hat = INK.steel, low = INK.steel2) => p.r(INK.skin, x + 1, y + 3, 3, 2).r(hat, x, y, 5, 3).r(low, x + 4, y, 1, 3);
+  switch (t) {
+    case 'spear':
+      legs(6); body(5); head(6, 4);
+      p.r(INK.wood, 15, 0, 1, 17).r(INK.steel, 14, 0, 3, 2).r(INK.steel, 15, 0, 1, 4).r(b, 2, 9, 4, 7).r(c, 2, 9, 3, 6).r('#f0dca8', 3, 11, 1, 2); break;
+    case 'sword':
+      legs(7); body(6); head(7, 4, '#d6dde1');
+      p.r('#eef2f4', 15, 2, 2, 9).r(INK.gold2, 14, 11, 4, 1).r(INK.wood2, 15, 12, 2, 2).r(INK.wood, 2, 9, 5, 6).r('#9b7145', 3, 10, 3, 4).r(INK.steel, 4, 11, 1, 2); break;
+    case 'bow':
+      legs(7); body(6, a, c, b); p.r(b, 7, 4, 5, 3).r(a, 7, 4, 3, 2).r(INK.skin, 8, 7, 3, 2);
+      p.r(INK.wood, 16, 5, 1, 10).r(INK.wood, 15, 3, 1, 2).r(INK.wood, 15, 15, 1, 2).r('#e8e0c8', 14, 4, 1, 12).r('#c9a86a', 11, 9, 6, 1).r(INK.wood2, 3, 7, 2, 7).r('#f0ead8', 3, 5, 2, 2); break;
+    case 'light':
+      horse('#7a5233', '#a5754a'); p.r(a, 7, 6, 5, 6).r(c, 7, 6, 2, 5).r(b, 7, 11, 5, 1).r(INK.skin, 8, 4, 3, 2).r(b, 7, 2, 5, 2).r(INK.wood, 13, 1, 1, 10).r(INK.steel, 13, 0, 1, 2); break;
+    case 'hbow':
+      horse('#4c3c30', '#6e5846'); p.r(a, 7, 6, 5, 6).r(c, 7, 6, 2, 5).r(b, 7, 11, 5, 1).r(INK.skin, 8, 4, 3, 2).r('#8a6a44', 7, 1, 5, 3).r('#6b4f30', 7, 3, 5, 1);
+      p.r(INK.wood, 17, 1, 1, 7).r(INK.wood, 16, 0, 1, 1).r(INK.wood, 16, 8, 1, 1).r('#e8e0c8', 15, 1, 1, 7).r('#c9a86a', 12, 4, 6, 1); break;
+    case 'heavy':
+      horse(INK.steel2, INK.steel); p.r(a, 4, 13, 10, 2).r(b, 4, 14, 10, 1).r(INK.steel, 7, 6, 5, 6).r('#eef2f4', 7, 6, 2, 5).r(a, 9, 7, 3, 4).r(INK.steel, 7, 2, 5, 4).r(INK.line, 9, 4, 3, 1).r(a, 8, 0, 2, 2).r(INK.wood, 12, 6, 9, 1).r(INK.steel, 20, 6, 2, 1); break;
+    case 'guard':
+      legs(6); body(5, INK.gold, '#ffe08a', INK.gold2); head(6, 4, INK.gold, INK.gold2);
+      p.r(a, 8, 1, 2, 3).r(a, 2, 8, 5, 8).r(c, 2, 8, 2, 7).r(INK.gold, 4, 11, 1, 2).r(INK.wood, 15, 1, 1, 16).r(INK.steel, 13, 1, 3, 4).r('#eef2f4', 13, 1, 1, 4); break;
+    case 'siege':
+      p.r(INK.wood2, 2, 14, 17, 2).r(INK.wood, 2, 13, 17, 1).r(INK.wood2, 5, 6, 2, 8).r(INK.wood, 11, 6, 2, 8).r(INK.wood, 5, 6, 8, 1);
+      p.line('#9b7145', 3, 12 - step, 17, 2 + step, 2).r(INK.stone1, 16, 0 + step, 4, 4).r(INK.stone3, 16, 0 + step, 2, 2).r(a, 7, 9, 3, 4);
+      p.r(INK.line, 3, 15, 3, 3).r('#8a6a44', 4, 16, 1, 1).r(INK.line, 14, 15, 3, 3).r('#8a6a44', 15, 16, 1, 1); break;
+  }
+  return p.outline().shade(1, 1, 0.32);
+}
+/** Sarkarda yuzi: yosh, soqol, qalpoq va kiyim raqamdan kelib chiqadi */
+function portrait(face: number, color: number): Pen {
+  const p = new Pen(20, 20), rnd = dice(face + 77), a = css(color), b = dim(color, 0.66), c = dim(color, 1.3);
+  const skin = [['#e0b088', '#b98560'], ['#cf9a70', '#a3714c'], ['#b67f58', '#8c5c3c'], ['#ecc3a0', '#c4946e']][Math.floor(rnd() * 4)], hair = ['#2a1d15', '#4a3020', '#6d6a66', '#1d1a1a', '#7a4a26'][Math.floor(rnd() * 5)];
+  const hat = Math.floor(rnd() * 5), beard = Math.floor(rnd() * 4);
+  p.r('#3a3026', 0, 0, 20, 20).r('#46392c', 0, 0, 20, 9);
+  p.r(b, 2, 15, 16, 5).r(a, 3, 15, 14, 5).r(c, 3, 15, 4, 1).r(INK.gold, 9, 16, 2, 4).r(skin[1], 8, 13, 4, 3);
+  p.r(skin[0], 6, 6, 8, 8).r(skin[1], 13, 6, 1, 8).r(skin[1], 9, 10, 1, 2).r('#1a1411', 7, 9, 2, 1).r('#1a1411', 11, 9, 2, 1).r(hair, 7, 8, 2, 1).r(hair, 11, 8, 2, 1).r(skin[1], 8, 12, 4, 1);
+  if (beard === 1) p.r(hair, 6, 12, 8, 3).r(skin[1], 8, 12, 4, 1).r(hair, 7, 15, 6, 1);
+  else if (beard === 2) p.r(hair, 8, 11, 4, 1).r(hair, 8, 13, 4, 2);
+  else if (beard === 3) p.r(hair, 5, 6, 1, 8).r(hair, 14, 6, 1, 8).r(hair, 4, 9, 1, 6).r(hair, 15, 9, 1, 6);
+  if (hat === 0) p.r('#efe8d4', 4, 2, 12, 5).r('#cfc5a8', 4, 5, 12, 2).r('#fbf7ea', 6, 1, 7, 2).r(a, 9, 3, 2, 2);
+  else if (hat === 1) p.r(INK.steel, 5, 2, 10, 5).r('#eef2f4', 6, 2, 3, 3).r(INK.steel2, 5, 6, 10, 1).r(INK.steel, 9, 0, 2, 2).r(INK.steel2, 5, 7, 1, 4).r(INK.steel2, 14, 7, 1, 4);
+  else if (hat === 2) p.r('#6b4a2e', 4, 3, 12, 4).r('#8d6540', 4, 3, 12, 2).r(a, 7, 1, 6, 2);
+  else if (hat === 3) p.r(INK.gold, 5, 4, 10, 3).r('#ffe08a', 5, 4, 10, 1).r(INK.gold, 5, 2, 2, 2).r(INK.gold, 9, 1, 2, 3).r(INK.gold, 13, 2, 2, 2).r('#b83a2c', 9, 5, 2, 1).r(hair, 5, 7, 1, 3).r(hair, 14, 7, 1, 3);
+  else p.r(a, 5, 2, 10, 5).r(c, 6, 2, 3, 3).r(b, 5, 6, 10, 1).r('#efe8d4', 14, 0, 2, 5);
+  return p;
+}
+/** Panellar uchun rasm: bir marta chizilib, saqlab qo'yiladi */
+const urls = new Map<string, string>();
+const url = (key: string, make: () => Pen): string => { let u = urls.get(key); if (!u) urls.set(key, (u = make().c.toDataURL())); return u; };
+export const polkUrl = (t: PolkType, color: number): string => url(`p${t}${color}`, () => trooper(color, t, 0));
+export const faceUrl = (face: number, color: number): string => url(`f${face}/${color}`, () => portrait(face, color));
+
+/** Armiya bayrog'i: tepasida nayza uchi, matosida davlat rangi. foe: qora hoshiyali */
+function banner(color: number): Pen {
+  const p = new Pen(26, 30), a = css(color), b = dim(color, 0.7), c = dim(color, 1.3);
+  p.r(INK.wood, 3, 3, 2, 26).r(INK.steel, 2, 1, 4, 2).r(INK.steel, 3, 0, 2, 1);
+  p.r(a, 5, 4, 18, 13).r(c, 5, 4, 18, 2).r(b, 5, 15, 18, 2).r(a, 5, 17, 5, 3).r(a, 12, 17, 4, 3).r(a, 18, 17, 5, 3).r(b, 5, 19, 5, 1).r(b, 12, 19, 4, 1).r(b, 18, 19, 5, 1);
+  // Kesishgan qilichlar
+  for (let i = 0; i < 7; i++) p.r('#fff8e4', 10 + i, 7 + i, 2, 1).r('#e2d9bf', 17 - i, 7 + i, 2, 1);
+  p.r(INK.gold, 10, 13, 3, 1).r(INK.gold, 16, 13, 3, 1);
+  return p.outline('#120e0b');
+}
+/** Qurshov halqasi: o'rtasidagi kishan */
+function chain(): Pen {
+  const p = new Pen(19, 19);
+  p.e('#1b1410', 9, 9, 8, 8).e('#e0a23a', 9, 9, 7, 7).e('#1b1410', 9, 9, 5, 5).r('#1b1410', 8, 0, 2, 4).r('#1b1410', 8, 15, 2, 4).r('#1b1410', 0, 8, 4, 2).r('#1b1410', 15, 8, 4, 2);
+  return p.r('#fff3d6', 8, 6, 2, 4).r('#fff3d6', 8, 11, 2, 2);
+}
 /** Uzoqdan ko'rinadigan askar: 9 x 9 piksel */
 function mini(color: number, kind: number): Pen {
   const p = new Pen(10, 10), a = css(color), b = dim(color, 0.66);
@@ -354,6 +432,7 @@ export class Art {
   alarm = alarm().tex();
   post = post().tex();
   crown = crown().tex();
+  chain = chain().tex();
   pier = pier().tex();
   bridge = bridge().tex();
   flag = flag().tex();
@@ -370,6 +449,8 @@ export class Art {
     return t;
   }
   soldier(color: number, kind: number): Texture[] { return this.keep(`${color}/${kind}`, () => [soldier(color, kind, 0).tex(), soldier(color, kind, 1).tex()]); }
+  trooper(color: number, t: PolkType): Texture[] { return this.keep(`t${color}/${t}`, () => [trooper(color, t, 0).tex(), trooper(color, t, 1).tex()]); }
+  banner(color: number): Texture { return this.keep(`f${color}`, () => [banner(color).tex()])[0]; }
   mini(color: number, kind: number): Texture { return this.keep(`m${color}/${kind}`, () => [mini(color, kind).tex()])[0]; }
   cart(color: number): Texture[] { return this.keep(`c${color}`, () => [cart(color, 0).tex(), cart(color, 1).tex()]); }
   boat(color: number): Texture { return this.keep(`b${color}`, () => [boat(color).tex()])[0]; }
