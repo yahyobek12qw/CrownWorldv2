@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { track } from '../track/track';
+import { ON, track } from '../track/track';
 import { Panel, Icon } from './bits';
 
 const MOOD: [number, string][] = [[3, 'Yoqdi'], [2, "O'rtacha"], [1, 'Yoqmadi']];
@@ -36,5 +36,6 @@ export function Feedback({ close }: { close: () => void }) {
 /** Fikr oynasini ochadigan tugma */
 export function FeedbackButton({ link = false }: { link?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (!ON) return null;
   return <><button className={link ? 'link' : ''} onClick={() => setOpen(true)}>{link && <Icon n="book" size={14} />}Fikr yozish</button>{open && <Feedback close={() => setOpen(false)} />}</>;
 }

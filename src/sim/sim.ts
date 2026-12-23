@@ -231,7 +231,7 @@ export class Sim {
     }
     const N = this.s.nations.length + 1;
     this.border = new Int32Array(N * N);
-    this.perks = perksOf(this.s.sites, N);
+    this.tune();
     this.census();
   }
 
@@ -439,6 +439,12 @@ export class Sim {
   // ---------- Noyob joylar ----------
 
   private perks: Perks[] = [];
+  /** Noyob joylar foydasi va daraja: past darajada raqiblar (beklik emas) sekinroq o'sadi */
+  private tune(): void {
+    const s = this.s, k = DIFFICULTY[s.opt.difficulty].rival;
+    this.perks = perksOf(s.sites, s.nations.length + 1);
+    if (k !== 1) for (const n of s.nations) if (!n.human && !n.minor) { const p = this.perks[n.id]; p.grow *= k; p.cap *= k; p.income *= k; p.muster *= k; }
+  }
   perk(id: number): Readonly<Perks> { return this.perks[id] ?? NO_PERKS; }
   siteNear(cell: number, r = SITE.clear): boolean { return this.s.sites.some((q) => this.gap(q.cell, cell) < r); }
   /** Joy kimning yerida qolganini tekshiradi, egasi almashsa foydani ko'chiradi */
@@ -452,7 +458,7 @@ export class Sim {
       q.owner = now;
       moved = true;
     }
-    if (moved) this.perks = perksOf(s.sites, s.nations.length);
+    if (moved) this.tune();
   }
 
   /** Bitta bosish: quruqlikdan yoki, chegara bo'lmasa, dengizdan hujum. */

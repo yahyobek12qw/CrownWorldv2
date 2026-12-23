@@ -1,9 +1,12 @@
 import type { NoteCode, OfferKind } from '../sim/sim';
-import { SITE, type Building, type SiteKind, type SizeId } from '../config';
+import { POP, SITE, type Building, type SiteKind, type SizeId } from '../config';
 
 export const TIER = ['Beklik', 'Xonlik', 'Saltanat', 'Imperiya'];
 export const SIZE: Record<SizeId, string> = { S: 'Kichik', M: "O'rta", L: 'Katta' };
-export const DIFF: [string, string][] = [['Navkar', 'Oson'], ['Botir', "O'rta"], ['Bek', 'Qiyin'], ['Sulton', 'Juda qiyin']];
+export const DIFF: [string, string, string][] = [
+  ['Navkar', 'Oson', "Raqiblar sizdan sekinroq o'sadi va kam hujum qiladi."], ['Botir', "O'rta", "Raqiblar sizdan sal sekinroq o'sadi."],
+  ['Bek', 'Qiyin', "Raqiblar sizdek tez o'sadi va ko'proq hujum qiladi."], ['Sulton', 'Juda qiyin', "Raqiblar sizdek tez o'sadi va tinchlik bermaydi."],
+];
 export const TERRAIN = ['Dengiz', "O'tloq", "O'rmon", 'Dasht', "Cho'l", 'Botqoq', "Tog'", 'Qorli yer', 'Daryo'];
 export const NOTE: Record<NoteCode, string> = {
   sea: 'Bu yer suv. Quruqlikni bosing.',
@@ -63,8 +66,9 @@ export const HELP: [string, string][] = [
   ['Maqsad', "Quruqlikning 60% ini egallagan davlat g'olib bo'ladi. Sizga bo'ysungan davlatlar yeri ham hisobga kiradi."],
   ['Hujum', "Bo'sh yer yoki dushman yerini bosing. Askar chegara bo'ylab siljib, katak-katak oladi."],
   ['Askar ulushi', "Sahifadagi qizil chiziqda tayyor askarning necha foizi ketishini tanlang (yoki 1–9, 0 tugmalari)."],
+  ["Qo'shin chegarasi", `Har davlatda qo'shin aholining ${pct(POP.armyShare)} idan oshmaydi, raqiblarda ham shunday. Frontdagi askar ham shu hisobga kiradi, o'lgan askar esa aholini kamaytiradi. Ko'proq askar uchun aholini oshiring: yer oling va shahar quring. Raqib qo'shinining soni uning oynasida yozilgan.`],
   ['Noyob joylar', "Xaritadagi dumaloq belgilar: oltin koni, qadimiy shahar va boshqalar. Shu joy yeringiz ichida tursa, foydasi doim sizniki, hech narsa qurish kerak emas. Qo'ldan ketsa, foydasi ham ketadi. Raqiblar ham ular uchun kurashadi."],
-  ['Shahar', "\"Shahar\" tugmasini, keyin o'z yeringizni bosing. Shahar aholi sig'imi va oltin beradi. Shaharni bossangiz, bozor, port, devor qurish oynasi ochiladi."],
+  ['Shahar', "\"Shahar\" tugmasini, keyin o'z yeringizni bosing. Shahar aholi sig'imi va oltin beradi. Har keyingi shahar qimmatroq, narx raqiblarga ham xuddi shunday. Shaharni bossangiz, bozor, port, devor qurish oynasi ochiladi."],
   ['Qissa', "Otangizni to'rt guvohdan biri sotgan. Yon sahifa pastidagi bob nomini bossangiz (telefonda avval sahifani oching), guvohlar va solnoma ochiladi. Maktub va qarorlar faqat hikoyani o'zgartiradi: askar, oltin va yerga ta'sir qilmaydi."],
   ["Yana kuch qo'shish", "O'sha yerni yana bosing. Front oxirgi bosilgan tomonga tezroq suriladi."],
   ['Mudofaa', "Uydagi tayyor askar hamma chegarani o'zi himoya qiladi. Hammasini hujumga yuborsangiz, uy himoyasiz qoladi. Jangda ikki tomon deyarli teng askar yo'qotadi, shuning uchun katta qo'shin yutadi: kuchingiz kam bo'lsa, sulh so'rang. Raqib yeringizning bir qismini olgach, o'zi ham to'xtab, sulh taklif qiladi."],

@@ -4,7 +4,7 @@ import { oldWorld } from '../src/sim/worldgen4';
 import { holdOf, Sim, type SimOptions } from '../src/sim/sim';
 import { build, buildPrice } from '../src/sim/trade';
 import { placeSites } from '../src/sim/sites';
-import { SITE, SITE_COUNT, type SiteKind } from '../src/config';
+import { DIFFICULTY, SITE, SITE_COUNT, type SiteKind } from '../src/config';
 
 const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficulty: 1, name: 'Men', color: 0xffffff };
 const world = generateWorld(opt.seed, opt.size);
@@ -277,6 +277,22 @@ describe("o'yin", () => {
     // Taklifga javob berilmasa ham raqib qolgan yerni bosib ketmaydi
     expect(b.alive).toBe(true);
     expect(b.cells / land).toBeGreaterThan(0.6);
+  });
+
+  it("past darajada raqib sekinroq o'sadi, o'yinchi va bekliklar esa o'zgarmaydi", () => {
+    const grown = (difficulty: number) => {
+      const s = new Sim(world, { ...structuredClone(opt), difficulty }), rival = s.s.nations.find((n) => !n.human && !n.minor)!, minor = s.s.nations.find((n) => n.minor && n.id)!;
+      s.command({ t: 'start', cell: freeCell(s) });
+      const me = s.s.nations[s.s.player], perk = (n: { id: number }) => { const p = s.perk(n.id); return [p.grow, p.cap, p.income, p.muster]; };
+      return { me: perk(me), minor: perk(minor), rival: perk(rival), cap: rival.cap, again: new Sim(world, s.s.opt, structuredClone(s.s)).perk(rival.id).grow };
+    };
+    const easy = grown(0), hard = grown(2);
+    expect(easy.me).toEqual(hard.me);
+    expect(easy.minor).toEqual(hard.minor);
+    easy.rival.forEach((v, i) => expect(v / hard.rival[i]).toBeCloseTo(DIFFICULTY[0].rival));
+    expect(easy.cap).toBeLessThan(hard.cap);
+    // Eski saqlov ochilganda ham ishlaydi
+    expect(easy.again).toBe(easy.rival[0]);
   });
 
   it("raqib o'yinchiga ogohlantirmasdan urush ochmaydi va urushlar soni chegaradan oshmaydi", () => {

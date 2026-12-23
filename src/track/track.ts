@@ -6,6 +6,9 @@ const read = <T,>(k: string, or: T): T => { try { return JSON.parse(localStorage
 const write = (k: string, v: unknown): void => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* maxfiy rejim */ } };
 const uuid = (): string => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
 
+/** Baza ulangan nashrdami. Ulanmagan bo'lsa, hisob yuborilmaydi va fikr tugmasi ko'rinmaydi */
+export const ON: boolean = __HISOB__;
+
 /** Shu haqiqiy daqiqalarda holat yuboriladi, keyin har yarim soatda */
 export const MARKS = [0, 60, 180, 300, 600, 900, 1200, 1800, 2700, 3600];
 /** Navbatdagi belgi: real soniya o'ynagandan keyin qachon yuboriladi */
@@ -48,7 +51,7 @@ class Track {
     const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
     this.version = version;
     // Avtomatik sinovlar hisobni buzmasin: ular faqat ?hisob bilan yozadi
-    this.quiet = nav.globalPrivacyControl === true || nav.doNotTrack === '1' || (nav.webdriver && !location.search.includes('hisob'));
+    this.quiet = !ON || nav.globalPrivacyControl === true || nav.doNotTrack === '1' || (nav.webdriver && !location.search.includes('hisob'));
     this.post({ t: 'visit' });
     let last = performance.now();
     const tick = () => {

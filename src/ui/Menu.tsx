@@ -124,6 +124,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
               <label>To'qligi<input type="range" min={0} max={1} step={0.01} value={p.shade} onChange={(e) => set({ shade: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((s) => css(paint(p.hue, s))).join()})` }} /></label>
             </div>}
             <div className="levels" role="group" aria-label="Qiyinlik">{DIFF.map(([, b], i) => <button key={b} className={i === p.diff ? 'on' : ''} aria-pressed={i === p.diff} onClick={() => set({ diff: i })}>{b}</button>)}</div>
+            <p className="level-note">{DIFF[p.diff][2]}</p>
             {more && <div className="world">
               <div className="levels" role="group" aria-label="Xarita hajmi"><span>Xarita hajmi</span>{(['S', 'M', 'L'] as const).map((s) => <button key={s} className={s === p.size ? 'on' : ''} title={`${SIZES[s].w} × ${SIZES[s].h}`} aria-pressed={s === p.size} onClick={() => { set({ size: s, realms: SIZES[s].realms, minors: SIZES[s].minors }); if (s !== p.size && !typed.current) another(s); }}>{SIZE[s]}</button>)}</div>
               <Stepper text="Raqib davlatlar" v={p.realms} set={(realms) => set({ realms })} range={COUNTS.realms} step={1} />

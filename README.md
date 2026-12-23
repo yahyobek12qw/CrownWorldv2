@@ -13,7 +13,7 @@ npm test         # mexanika va xarita sinovlari
 npm run build    # dist/ papkasi
 ```
 
-**Vercel:** repo'ni import qiling va Deploy bosing. Vercel Vite'ni o'zi taniydi, o'yin uchun qo'shimcha sozlash yoki kalit kerak emas. Hisob va fikrlar yozilishi uchun ikkita muhit o'zgaruvchisi kerak: `DATABASE_URL` (Postgres, masalan Neon) va `RESULTS_KEY` (kamida 16 belgi). Jadvallar o'zi yaratiladi, natijalar `/api/natija?k=KALIT` da ochiladi.
+**Vercel:** repo'ni import qiling va Deploy bosing. Vercel Vite'ni o'zi taniydi, o'yin uchun qo'shimcha sozlash yoki kalit kerak emas. Baza ulanmagan nashrda fikr tugmasi ko'rinmaydi va hech narsa yuborilmaydi. Hisob va fikrlar yozilishi uchun ikkita muhit o'zgaruvchisi kerak: `DATABASE_URL` (Postgres, masalan Neon) va `RESULTS_KEY` (kamida 16 belgi). Jadvallar o'zi yaratiladi, natijalar `/api/natija?k=KALIT` da ochiladi.
 
 ## Tuzilishi
 
@@ -32,6 +32,8 @@ npm run build    # dist/ papkasi
 Ko'rinish qo'lyozma miniatyurasidan olingan: qog'oz, lojuvard, zarhal va qizil siyoh. Xarita hoshiyali rasm ichida, hamma sonlar yonidagi sahifada, telefonda esa pastda.
 
 Urush qoidasi: jangda ikki tomon deyarli teng askar yo'qotadi. O'yinchiga hujum qilgan raqib oldindan ogohlantiradi, yerining bir qismini (`DIFFICULTY.greed`) olgach to'xtaydi va sulh taklif qiladi.
+
+Daraja qoidasi: "Oson" va "O'rta"da raqib davlatlarning aholisi, oltini va askar yig'ishi sekinroq o'sadi (`DIFFICULTY.rival`), "Qiyin"dan boshlab o'yinchi bilan teng. Qo'shin chegarasi (aholining 30% i) va shahar narxi har darajada hammaga bir xil.
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 
