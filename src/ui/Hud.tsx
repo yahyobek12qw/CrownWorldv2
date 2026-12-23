@@ -9,7 +9,8 @@ import { Envoy, Icon, Panel, Pennant, Shield } from './bits';
 import { full, short } from './scale';
 import { quote, RulerLine } from './Story';
 import type { Site } from '../sim/sites';
-import { ASK_BLOCK, BLOCK_TEXT, BUILD_TEXT, clock, HELP, NOTE, OFFER_TERMS, OFFER_TEXT, SITE_TEXT } from './uz';
+import { ON } from '../track/track';
+import { ASK_BLOCK, BLOCK_TEXT, BUILD_TEXT, clock, HELP as ALL_HELP, NOTE, OFFER_TERMS, OFFER_TEXT, SITE_TEXT } from './uz';
 
 /** Davlat bilan munosabat: yozuvi va ohangi */
 export function relation(client: Client, id: number): [string, string] {
@@ -38,6 +39,7 @@ export function HoverCard({ client, id }: { client: Client; id: number }) {
       {info.minor ? <Pennant color={client.shade(id)} w={12} h={27} /> : <Flag id={id} color={info.color} crest={client.crest(id)} h={38} />}
       <span className="who"><b>{info.name}</b><small className={tone}>{rel}</small></span>
       <span><small>Aholi</small><b>{short(n.pop)}</b></span>
+      <span><small>Qo'shin</small><b>{short(n.ready + n.away)}</b></span>
       {!info.minor && <span><small>O'rin</small><b>{rank}-chi</b></span>}
       <span><small>Yer</small><b>{((n.cells / client.world!.land) * 100).toFixed(1)}%</b></span>
     </Panel>
@@ -51,6 +53,8 @@ function SiteLine({ q }: { q: Site }) {
   return <p className="site"><Icon n={q.kind} size={22} /><span><b>{SITE_TEXT[q.kind][0]}</b><small>{SITE_TEXT[q.kind][2]}</small></span></p>;
 }
 
+/** Hisob ulanmagan bo'lsa, u haqdagi mavzu ham chiqmaydi */
+const HELP = ALL_HELP.filter(([a]) => ON || a !== 'Maxfiylik');
 const KIND_ICON: Record<OfferKind, string> = { peace: 'peace', pact: 'pact', submit: 'crown', demand: 'crown' };
 interface Reply { key: number; id: number; kind: OfferKind; text: string; good: boolean }
 
@@ -155,6 +159,7 @@ export function NationCard({ client, id, cell, from, share, close }: { client: C
     <Panel className="card nation" title={<><Pennant color={client.shade(id)} w={12} h={17} /> <b>{info.name}</b><small className={tone}>{rel}</small></>} onClose={close}>
       {!info.minor && <div className="ruler"><Portrait face={client.face(id)} size={76} /><span><small>Aholi</small><b>{short(n.pop)}</b><small>Yer</small><b>{((n.cells / client.world!.land) * 100).toFixed(1)}%</b></span><Flag id={id} color={info.color} crest={client.crest(id)} h={72} /></div>}
       <RulerLine client={client} id={id} />
+      <p className="forces"><Icon n="soldier" size={17} />Qo'shini <b>{short(n.ready + n.away)}</b><i />sizniki <b>{short(me.ready + me.away)}</b></p>
       {f.sites.filter((q) => q.owner === id).sort((a, b) => Number(b.cell === cell) - Number(a.cell === cell)).slice(0, 2).map((q) => <SiteLine key={q.cell} q={q} />)}
       {bound ? <>
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}

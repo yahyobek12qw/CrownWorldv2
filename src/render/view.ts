@@ -1,5 +1,5 @@
 import {
-  Application, BitmapFontManager, BitmapText, BufferImageSource, Container, Geometry, Graphics, Mesh, Shader, Sprite, TextStyle, type Texture,
+  Application, BitmapFontManager, BitmapText, BufferImageSource, Container, Geometry, Graphics, GraphicsContext, Mesh, Shader, Sprite, TextStyle, type Texture,
 } from 'pixi.js';
 import { T } from '../config';
 import type { City } from '../sim/sim';
@@ -9,6 +9,7 @@ import type { AttackView, Frame, TraderView } from '../worker/protocol';
 import type { Site } from '../sim/sites';
 import { short, uiScale } from '../ui/scale';
 import { SITE_TEXT } from '../ui/uz';
+import { numberAt, numberSpot, type Spot } from './namespot';
 import { fragment, vertex } from './shader';
 import { Art, PLACE, TOWN } from './sprites';
 
@@ -29,7 +30,7 @@ const cellHash = (c: number, k: number): number => {
 
 interface Man { s: Sprite; x: number; y: number; tx: number; ty: number; kind: number }
 interface Squad { men: Man[]; label: BitmapText; color: number; ours: boolean; seen: number; cx: number; cy: number }
-interface NameTag { box: Container; letters: BitmapText[]; wide: number[]; half: number; bow: number; tb: number; tl: number; len: number; pop: BitmapText; x: number; y: number; a: number; size: number; tx: number; ty: number; ta: number; ts: number; fresh: boolean; seen: number }
+interface NameTag { box: Container; letters: BitmapText[]; wide: number[]; half: number; bow: number; tb: number; tl: number; len: number; pop: BitmapText; folk: Graphics; spot: Spot | null; nx: number; ny: number; x: number; y: number; a: number; size: number; tx: number; ty: number; ta: number; ts: number; fresh: boolean; seen: number }
 interface Fx { o: Container; t: number; life: number; kind: 'ring' | 'text' | 'cross'; x: number; y: number }
 interface CityPic {
   box: Container; land: Sprite | null; landSig: string; hamlet: Sprite; rim: Sprite; ring: Sprite; core: Sprite; flag: Container; cloth: Sprite; label: BitmapText; count: BitmapText;
@@ -594,13 +595,13 @@ export class MapView {
       count.set(l.n, part + 1);
       let v = this.names.get(key);
       if (!v) {
-        const box = new Container(), pop = this.text(INK, this.sum);
+        const box = new Container(), pop = this.text(INK, this.sum), folk = new Graphics(this.folk);
         // Har harf alohida: nom yerning egilishiga qarab yoy bo'ylab yoziladi
         const letters = [...nations[l.n].name].map((ch) => { const t = this.text(INK, this.ink); t.text = ch; return t; });
         const wide = letters.map((t) => (t.text === ' ' ? 0.3 : t.width / NAME));
-        box.addChild(...letters, pop);
+        box.addChild(...letters, pop, folk);
         this.nameLayer.addChild(box);
-        v = { box, letters, wide, half: 0, bow: 0, tb: 0, tl: 0, len: 0, pop, x: l.x, y: l.y, a: l.angle, size: 0, tx: 0, ty: 0, ta: 0, ts: 0, fresh: true, seen: 0 };
+        v = { box, letters, wide, half: 0, bow: 0, tb: 0, tl: 0, len: 0, pop, folk, spot: null, nx: 0, ny: 0, x: l.x, y: l.y, a: l.angle, size: 0, tx: 0, ty: 0, ta: 0, ts: 0, fresh: true, seen: 0 };
         this.names.set(key, v);
       }
       v.seen = seen;
@@ -611,12 +612,16 @@ export class MapView {
       v.tb = l.bow;
       v.ts = Math.min((l.len * 0.86) / wide, l.thick * 0.62);
       v.tl = Math.min(l.len * 0.8, wide * v.ts * 2.3);
-      v.pop.text = short(live[l.n].pop);
-      if (v.fresh) { v.fresh = false; v.x = l.x; v.y = l.y; v.a = l.angle; v.size = v.ts; v.bow = v.tb; v.len = v.tl; }
+      // Son faqat eng katta bo'lakda va faqat o'z yerida: begona yerda tursa, o'sha davlatniki deb o'qiladi
+      v.pop.text = part ? '' : short(live[l.n].pop);
+      const shape = { x: l.x, y: l.y, a: l.angle, size: v.ts, bow: v.tb, half: Math.max(wide * v.ts, v.tl) / 2 };
+      v.spot = part ? null : numberSpot(this.client.owner, this.w, this.h, l.n, shape, v.pop.width / v.pop.scale.x / 40 + 0.9, v.spot);
+      if (v.fresh) { v.fresh = false; v.x = l.x; v.y = l.y; v.a = l.angle; v.size = v.ts; v.bow = v.tb; v.len = v.tl; [v.nx, v.ny] = v.spot ? numberAt(shape, v.spot, v.ts * 0.4) : [0, 0]; }
     }
     for (const [id, v] of this.names) if (v.seen !== seen) { v.box.destroy({ children: true }); this.names.delete(id); }
   }
   private leader = 0;
+  private folk = new GraphicsContext().circle(-0.3, -0.17, 0.17).moveTo(-0.6, 0.36).arc(-0.3, 0.36, 0.3, Math.PI, 0).closePath().fill(INK);
   private nameStamp = 0;
 
   // ---------- Effektlar ----------
@@ -990,9 +995,18 @@ export class MapView {
       }
       const small = Math.min(v.size * 0.4, (24 * U) / z);
       v.pop.scale.set(small / 40);
-      v.pop.position.set(0, v.bow * 0.1 + v.size * 0.52 + small * 0.3);
-      v.pop.alpha = 0.72;
-      v.pop.visible = px > 15 && (!dull || z / U > 3.4);
+      v.pop.visible = v.folk.visible = !!v.spot && px > 15 && (!dull || z / U > 3.4);
+      if (v.spot) {
+        // Odam belgisi: bu son aholi, qo'shin emas
+        const [nx, ny] = numberAt(v, v.spot, small), wide = v.pop.width, turn = Math.atan((2 * v.bow * v.spot.q) / (v.half || 1)), side = wide / 2 + small * 0.12;
+        v.nx += (nx - v.nx) * k;
+        v.ny += (ny - v.ny) * k;
+        v.pop.position.set(v.nx + small * 0.4 * Math.cos(turn), v.ny + small * 0.4 * Math.sin(turn));
+        v.folk.position.set(v.pop.x - side * Math.cos(turn), v.pop.y - side * Math.sin(turn));
+        v.pop.rotation = v.folk.rotation = turn;
+        v.folk.scale.set(small);
+        v.pop.alpha = v.folk.alpha = 0.72;
+      }
       v.box.alpha = px > 130 ? Math.max(0.16 * Math.max(0, Math.min(1, (13 - z / U) / 4)), 0.92 - (px - 130) / 170) : Math.min(0.92, (px - 4) / 4);
       if (dull) v.box.alpha *= 0.72;
       if (key === this.leader && px > 10) {
@@ -1125,7 +1139,7 @@ export class MapView {
       const r = el.getBoundingClientRect();
       this.zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : 0.0014)), e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
-    on(window, 'keydown', (e: KeyboardEvent) => { if (!(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey) this.keys.add(e.key.toLowerCase()); });
+    on(window, 'keydown', (e: KeyboardEvent) => { if (!(e.target as Element).matches?.('input, textarea') && !e.ctrlKey && !e.metaKey) this.keys.add(e.key.toLowerCase()); });
     on(window, 'keyup', (e: KeyboardEvent) => { this.keys.delete(e.key.toLowerCase()); });
     on(window, 'blur', () => this.keys.clear());
   }

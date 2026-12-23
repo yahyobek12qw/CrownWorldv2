@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react';
-import { POP } from '../config';
+import { POP, VASSAL } from '../config';
 import { realmsTotal } from '../sim/sim';
 import type { Site } from '../sim/sites';
 import { TONE, type Client } from '../worker/client';
@@ -80,7 +80,9 @@ function Stat({ icon, label, value, of, extra, k, bad }: { icon: string; label: 
 function Ledger({ client }: { client: Client }) {
   const recent = useRef<{ t: number; pop: number; army: number; lost: number }[]>([]);
   const f = client.frame!, me = client.live[client.player], out = me.away - f.posts.reduce((n, q) => n + q.troops, 0);
-  const army = me.ready + me.away, lost = f.wars.reduce((n, w) => n + w.lostMine, 0), room = me.pop * POP.armyShare;
+  const army = me.ready + me.away, lost = f.wars.reduce((n, w) => n + w.lostMine, 0);
+  // Qo'shin chegarasi hamma davlatda bir xil: aholining 30% i va bo'ysunganlar bergan askar
+  const room = me.pop * POP.armyShare + client.live.reduce((n, q) => n + (q.alive && q.lord === client.player ? q.pop * VASSAL.service : 0), 0);
   // Askar va aholi nega o'zgarayotgani ko'rinib tursin: oxirgi soniyalardagi haqiqiy o'zgarish o'lchanadi
   const log = recent.current;
   if (log.length && log[log.length - 1].t > f.time) log.length = 0;
@@ -88,12 +90,12 @@ function Ledger({ client }: { client: Client }) {
   while (log.length > 2 && f.time - log[1].t >= 4) log.shift();
   const old = log[0], sec = Math.max(1, f.time - old.t), fight = Math.max(0, lost - old.lost) / sec, net = (me.pop - old.pop) / sec, gain = (army - old.army) / sec;
   const flow = fight >= 5 ? net : me.growth, hard = fight >= Math.max(5, army * 0.002), per = (n: number) => `${n >= 0 ? '+' : '−'}${full(Math.abs(n))}/s`;
-  const note = hard ? `−${full(fight)}/s jangda` : out >= 1 ? `${short(out)} yurishda` : gain >= 1 && army < room * 0.98 ? per(gain) : '';
+  const note = hard ? `−${full(fight)}/s jangda` : out >= 1 ? `${short(out)} yurishda` : gain >= 1 && army < room * 0.98 ? per(gain) : army >= room * 0.98 ? "to'la" : '';
   return (
     <div className="ledger">
       <Stat icon="gold" label="Oltin" value={full(me.gold)} extra={`+${me.income.toFixed(1)}/s`} />
       <Stat icon="people" label="Aholi" value={short(me.pop)} of={short(me.cap)} extra={per(flow)} k={me.pop / me.cap} bad={flow < -0.5} />
-      <Stat icon="soldier" label="Tayyor askar" value={short(me.ready)} extra={note} k={me.ready / Math.max(1, room)} bad={hard} />
+      <Stat icon="soldier" label="Tayyor askar" value={short(me.ready)} of={short(room)} extra={note} k={me.ready / Math.max(1, room)} bad={hard} />
     </div>
   );
 }
