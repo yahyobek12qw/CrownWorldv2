@@ -12,9 +12,10 @@ import { guideOn, keepGuide } from './Guide';
 import { Help } from './Hud';
 import { Unvon } from './ornament';
 import { freshSeed, remember } from './seed';
+import { MuteButton } from './Volume';
 import { clock, DIFF, SIZE } from './uz';
 
-export const VERSION = '1.5';
+export const VERSION = '1.6';
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
 export const paint = (hue: number, shade: number): number =>
@@ -137,7 +138,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
           }}>{ready ? "O'ynash" : 'Dunyo yaratilmoqda…'}</button>
           {last && <button className="resume" onClick={play(last)}><b>Davom etish</b><small>{last.name}, {worldName(last.state.opt.seed)}, {clock(last.time)} o'ynalgan</small></button>}
         </>}
-        <small className="edition">Sinov nashri, versiya {VERSION}</small>
+        <div className="edition"><small>Sinov nashri, versiya {VERSION}</small><MuteButton text /></div>
       </aside>
       <div className="globe panel">
         <Overview world={ready ? w : null} />
