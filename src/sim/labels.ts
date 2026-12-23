@@ -53,7 +53,7 @@ export function placeLabels(sim: Sim): Label[] {
   // Yozuv shahar rasmini to'smasin: shahar yonidagi joy faqat boshqa iloj bo'lmasa olinadi
   const spot = new Int32Array(size.length).fill(-1), score = new Float32Array(size.length).fill(-1);
   const busy = new Uint8Array(W * H);
-  for (const c of sim.s.cities) {
+  for (const c of [...sim.s.cities, ...sim.s.sites]) {
     const cx = ((c.cell % sim.w) / K) | 0, cy = (c.cell / sim.w / K) | 0;
     for (let y = Math.max(0, cy - 3); y <= Math.min(H - 1, cy + 3); y++) for (let x = Math.max(0, cx - 3); x <= Math.min(W - 1, cx + 3); x++) busy[y * W + x] = 1;
   }

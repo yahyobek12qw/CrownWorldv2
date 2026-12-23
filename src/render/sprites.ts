@@ -1,4 +1,6 @@
 import { Texture } from 'pixi.js';
+import { SITE_KINDS, type SiteKind } from '../config';
+import { SITE_ICON } from './siteicons';
 
 /** Barcha rasm shu yerda, kod bilan piksel-piksel chiziladi. Umumiy palitra: */
 export const INK = {
@@ -338,6 +340,106 @@ export function swordsArt(p = new Pen(15, 15)): Pen {
   return p.outline();
 }
 
+/** Noyob joy belgisi uzoqdan: medal ichida rasm. mine: foydasi bizda, gardishi oltin */
+function medal(kind: SiteKind, mine: boolean): Pen {
+  const p = new Pen(28, 28);
+  p.e(INK.line, 14, 14, 13, 13).e(mine ? '#ffd35c' : '#f6e8d6', 14, 14, 12, 12).e(mine ? '#a8701f' : '#d6a541', 14, 14, 10.4, 10.4).e(mine ? '#7a1f14' : '#20357f', 14, 14, 9.6, 9.6);
+  for (const [c, x, y, w, h] of SITE_ICON[kind]) p.r(c, 6 + x, 6 + y, w, h);
+  return p;
+}
+
+export const PLACE = 96; // noyob joy rasmi 6 x 6 katak
+/** Noyob joyning yaqindan ko'rinishi */
+function place(kind: SiteKind): Pen {
+  const p = new Pen(PLACE, PLACE), rnd = dice(kind.length * 97 + kind.charCodeAt(0)), M = PLACE / 2;
+  /** Tuproq maydon: cheti notekis */
+  const ground = (c1: string, c2: string, rx: number, ry: number) => {
+    for (let y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
+      const d = (x / rx) ** 2 + (y / ry) ** 2;
+      if (d < 0.78 + rnd() * 0.22) p.r(rnd() > 0.8 ? c2 : c1, M + x, M + y + 4);
+    }
+  };
+  /** Tosh uyum: pastga kengayadi, chapi yorug' */
+  const crag = (cx: number, top: number, bottom: number, r: number, c: [string, string, string]) => {
+    for (let y = top; y < bottom; y++) {
+      const q = Math.round(2 + (r - 2) * Math.pow((y - top) / (bottom - top), 0.8) + (rnd() - 0.5) * 1.6);
+      p.r(c[1], cx - q, y, 2 * q).r(c[0], cx - q, y, Math.max(1, q - 2 + ((rnd() * 3) | 0))).r(c[2], cx + q - 2, y, 2);
+    }
+  };
+  /** Old devori ko'rinadigan bino */
+  const block = (x: number, y: number, w: number, top: number, wall: number, c: [string, string, string]) => {
+    p.r('rgba(30,32,22,.3)', x + 3, y + top + 3, w, wall).r(c[0], x, y, w, top).r(c[1], x, y + top, w, wall).r(c[2], x + w - 2, y, 2, top + wall).r(c[2], x, y + top + wall - 1, w, 1);
+  };
+  const column = (x: number, y: number, tall: number) => p.r('rgba(30,32,22,.3)', x + 5, y - 2, tall >> 1, 4).r(INK.stone3, x, y - tall, 3, tall).r(INK.stone1, x + 3, y - tall, 2, tall).r(INK.stone2, x - 1, y - 1, 7, 2).r(INK.stone3, x - 1, y - tall - 1, 7, 2);
+  if (kind === 'mine' || kind === 'iron') {
+    const gold = kind === 'mine', c: [string, string, string] = gold ? ['#a89a7c', '#867a60', '#5f5645'] : ['#8d8a86', '#6e6b68', '#4c4a49'];
+    ground(gold ? '#a08a5c' : '#7f7466', gold ? '#b59d6b' : '#8f8475', 40, 26);
+    crag(M - 17, 24, 56, 17, c); crag(M + 18, 29, 57, 15, c); crag(M, 12, 58, 21, c);
+    p.e(INK.line, M, 54, 8, 9).r(INK.line, M - 8, 54, 17, 8).r(INK.wood, M - 10, 44, 3, 18).r(INK.wood, M + 8, 44, 3, 18).r(INK.wood, M - 11, 42, 23, 3).r(INK.wood2, M - 11, 44, 23, 1);
+    for (let y = 62; y < 76; y += 4) p.r(INK.wood2, M - 5, y, 11, 2);
+    p.r(INK.steel2, M - 4, 58, 1, 19).r(INK.steel2, M + 4, 58, 1, 19);
+    const ore = gold ? ['#f0b93f', '#ffe08a', '#a8701f'] : ['#b06a45', '#d28a5e', '#74452e'];
+    for (let i = 0; i < 16; i++) { const a = rnd() * 6.3, d = rnd(), x = M - 25 + Math.cos(a) * d * 9, y = 70 + Math.sin(a) * d * 4; p.r(ore[2], x, y + 1, 4, 3).r(ore[0], x, y, 4, 3).r(ore[1], x, y, 2, 1); }
+    for (let i = 0; i < 9; i++) p.r(ore[i % 2], M - 26 + rnd() * 52, 26 + rnd() * 26, 2, 2);
+    p.r(INK.wood2, M + 17, 65, 12, 7).r(INK.wood, M + 17, 65, 12, 2).r(ore[0], M + 18, 62, 10, 3).r(ore[1], M + 19, 61, 5, 2).r(INK.line, M + 18, 72, 3, 3).r(INK.line, M + 25, 72, 3, 3);
+  } else if (kind === 'ancient') {
+    ground('#b3a57f', '#c4b792', 42, 30);
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 9; x++) if (rnd() > 0.25) p.r(rnd() > 0.5 ? INK.stone2 : '#bdb49e', M - 27 + x * 6, 36 + y * 6, 5, 5);
+    for (const [x, y, t] of [[-26, 40, 24], [-14, 40, 24], [-2, 40, 24], [10, 40, 15], [22, 40, 20], [-26, 72, 12], [-10, 74, 21], [8, 74, 21], [22, 73, 8]]) column(M + x, y, t);
+    p.r(INK.stone3, M - 28, 12, 34, 3).r(INK.stone1, M - 28, 15, 34, 2).r(INK.stone3, M + 7, 50, 34, 3).r(INK.stone1, M + 7, 53, 34, 1);
+    p.r(INK.stone3, M - 12, 50, 30, 3).r(INK.stone1, M - 12, 53, 30, 2);
+    for (let i = 0; i < 9; i++) p.r(['#5f8a4c', '#78a55c'][i % 2], M - 32 + rnd() * 62, 34 + rnd() * 40, 3, 2);
+  } else if (kind === 'spring') {
+    ground('#6f9a5a', '#82ad68', 40, 30);
+    p.e(INK.stone1, M, 56, 27, 16).e(INK.stone3, M, 55, 26, 15).e('#3d86b5', M, 56, 23, 13).e('#5fb0dc', M, 56, 20, 10).e('#8fd2ef', M - 2, 54, 12, 5);
+    for (let i = 0; i < 14; i++) p.r('#d5f1fb', M - 16 + rnd() * 32, 49 + rnd() * 14, 3, 1);
+    crag(M, 20, 48, 14, ['#b9b2a1', '#928b7b', '#676155']);
+    p.r('#8fd2ef', M - 3, 30, 6, 21).r('#e8f8fd', M - 2, 30, 2, 21).r('#e8f8fd', M - 6, 49, 12, 3);
+    for (const [x, y] of [[-32, 44], [30, 42], [-28, 70], [31, 68]]) { const t = tree(200 + x, 3, 4, GREEN); p.g.drawImage(t.c, Math.round(M + x - t.w / 2), Math.round(y - t.h * 0.7)); }
+  } else if (kind === 'marble') {
+    ground('#c2b99f', '#d3cbb4', 42, 29);
+    for (let i = 0; i < 4; i++) p.r(['#f3f3f0', '#dcdedd', '#c6cacb', '#aab0b3'][i], M - 32 + i * 4, 26 + i * 8, 64 - i * 8, 8).r('#8f979c', M - 32 + i * 4, 33 + i * 8, 64 - i * 8, 1);
+    for (let i = 0; i < 9; i++) p.r('#a9b1b6', M - 26 + rnd() * 48, 28 + rnd() * 26, 5, 1);
+    for (const [x, y, w] of [[-34, 62, 13], [-19, 65, 11], [-28, 55, 12], [12, 64, 14], [22, 57, 11]]) block(M + x, y, w, 5, 6, ['#ffffff', '#dfe2e3', '#a9b1b6']);
+    p.line(INK.wood, M + 8, 60, M + 18, 24, 2).line(INK.wood, M + 28, 60, M + 18, 24, 2).line(INK.wood2, M + 18, 24, M - 2, 32, 2).r(INK.wood2, M - 3, 33, 1, 14).r('#ffffff', M - 8, 46, 11, 6).r('#a9b1b6', M - 8, 51, 11, 1);
+  } else if (kind === 'caravan') {
+    const c: [string, string, string] = ['#ecd09a', '#d3ad6c', '#a57f47'];
+    ground('#c0ab78', '#d0bc8a', 43, 31);
+    block(M - 32, 22, 64, 46, 6, c);
+    p.r('#b99a62', M - 24, 30, 48, 30).r('#c9ac74', M - 23, 31, 46, 28);
+    for (let x = -29; x < 30; x += 6) p.r(INK.line, M + x, 70, 3, 3).r('#f7e3b6', M + x, 21, 3, 2);
+    for (const [x, y] of [[-34, 18], [26, 18], [-34, 62], [26, 62]]) p.r(c[1], M + x, y, 9, 12).r(c[0], M + x, y, 9, 6).e('#2f7681', M + x + 4, y, 5, 4).e('#57aab4', M + x + 3, y - 1, 3, 2);
+    block(M - 9, 56, 18, 6, 14, c);
+    p.e(INK.line, M, 70, 4, 5).r(INK.line, M - 4, 70, 9, 6).e('#2f7681', M, 54, 9, 7).e('#57aab4', M - 2, 52, 5, 4).r(INK.gold, M, 45, 1, 3);
+    p.e('#3d86b5', M, 44, 6, 4).e('#8fd2ef', M - 1, 43, 3, 2);
+    for (const [x, y] of [[-17, 38], [14, 40], [-15, 52]]) p.r('#8c5f3b', M + x, y, 8, 4).r('#a97b50', M + x + 2, y - 2, 3, 2).r('#a97b50', M + x + 7, y - 4, 2, 5).r(INK.wood2, M + x + 1, y + 4, 1, 3).r(INK.wood2, M + x + 6, y + 4, 1, 3);
+  } else if (kind === 'fort') {
+    ground('#8f8b6c', '#9f9b7c', 42, 31);
+    for (let i = 0; i < 26; i++) { const a = rnd() * 6.3, x = M + Math.cos(a) * (31 + rnd() * 8), y = M + 6 + Math.sin(a) * (22 + rnd() * 6); p.r(INK.stone0, x, y + 1, 4, 3).r(INK.stone2, x, y, 4, 2); }
+    castle(p, M - 21, 28, 42, true);
+    p.r(INK.wood2, M, 14, 1, 16).r('#c8412f', M + 1, 14, 9, 6).r('#8f2a1e', M + 1, 19, 9, 1);
+  } else if (kind === 'horses') {
+    ground('#a9b05f', '#bcc270', 43, 31);
+    for (let i = 0; i < 60; i++) p.r(['#8d9a4c', '#c8ce82'][i % 2], M - 34 + rnd() * 66, 30 + rnd() * 46, 1, 3);
+    for (let x = -36; x <= 36; x += 8) p.r(INK.wood2, M + x, 22, 2, 8).r(INK.wood2, M + x, 74, 2, 8);
+    p.r(INK.wood, M - 36, 24, 74, 1).r(INK.wood, M - 36, 27, 74, 1).r(INK.wood, M - 36, 76, 74, 1).r(INK.wood, M - 36, 79, 74, 1);
+    for (const [x, y, a, b, d] of [[-28, 40, '#8a4f2c', '#b06f42', 1], [4, 36, '#3f2b20', '#5d4231', -1], [-12, 56, '#d9cdb6', '#f2ead9', 1], [16, 58, '#8a4f2c', '#b06f42', -1]] as [number, number, string, string, number][]) {
+      const X = M + x, f = (q: number, w: number) => (d > 0 ? X + q : X + 20 - q - w);
+      p.r('rgba(30,32,22,.25)', X + 2, y + 13, 18, 2).r(a, f(3, 13), y + 3, 13, 6).r(b, f(3, 13), y + 3, 13, 2).r(a, f(14, 4), y - 2, 4, 7).r(b, f(16, 5), y - 3, 5, 3).r(INK.wood2, f(13, 2), y - 2, 2, 5).r(INK.wood2, f(1, 2), y + 3, 2, 7);
+      for (const q of [4, 7, 12, 15]) p.r(a, f(q, 1), y + 9, 1, 5);
+    }
+  } else {
+    // Osmon minorasi
+    ground('#b7a97f', '#c9bc93', 45, 32);
+    const step = (w: number, y: number, tall: number) => { p.r('rgba(30,32,22,.3)', M - w + 5, y + 4, 2 * w, tall).r('#efe6cf', M - w, y, 2 * w, tall).r('#d2c5a4', M - w, y + 3, 2 * w, tall - 3).r('#a3957a', M + w - 4, y, 4, tall).r(INK.gold, M - w, y, 2 * w, 2).r('#7e7159', M - w, y + tall - 1, 2 * w, 1); for (let x = -w + 4; x < w - 5; x += 7) p.r('#6b5f4a', M + x, y + 6, 3, Math.max(2, tall - 9)); };
+    step(9, 14, 20); step(16, 30, 16); step(24, 43, 17); step(33, 57, 20);
+    p.r(INK.line, M - 5, 64, 10, 13).r('#c3b083', M - 7, 77, 14, 6).r('#e6d8b0', M - 7, 77, 14, 2);
+    p.e(INK.gold2, M, 9, 7, 7).e(INK.gold, M, 8, 6, 6).e('#fff0b8', M - 2, 6, 3, 3).r(INK.gold, M, 0, 1, 3);
+    for (const x of [-38, 36]) p.r(INK.stone3, M + x, 58, 4, 18).r(INK.stone1, M + x + 3, 58, 1, 18).r(INK.gold, M + x, 55, 4, 3);
+  }
+  return p;
+}
+
 const marks = (star: boolean, small: boolean) => ({ rim: mark(star, 'rim', small).tex(true), face: mark(star, 'face', small).tex(true), core: mark(star, 'core', small).tex(true), hollow: mark(star, 'hollow', small).tex(true) });
 
 export class Art {
@@ -363,6 +465,10 @@ export class Art {
   hamlets = [1, 2, 3].map((s) => hamlet(s).tex());
   spark = smoke().tex();
   swords = swordsArt().tex();
+  private set = <X,>(f: (k: SiteKind) => X) => Object.fromEntries(SITE_KINDS.map((k) => [k, f(k)])) as Record<SiteKind, X>;
+  medals = this.set((k) => [medal(k, false).tex(true), medal(k, true).tex(true)]);
+  private places = new Map<SiteKind, Texture>();
+  place(k: SiteKind): Texture { let t = this.places.get(k); if (!t) this.places.set(k, (t = place(k).tex())); return t; }
   private men = new Map<string, Texture[]>();
   private keep(key: string, make: () => Texture[]): Texture[] {
     let t = this.men.get(key);

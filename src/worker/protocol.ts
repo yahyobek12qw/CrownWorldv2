@@ -1,20 +1,23 @@
-import type { Counts, SizeId, WorldType } from '../config';
+import type { Counts, SiteKind, SizeId } from '../config';
 import type { Label } from '../sim/labels';
 import type { City, Command, NoteCode, Offer, OfferKind, PastWar, Post, Sim, SimEvent, SimOptions, SimState } from '../sim/sim';
+import type { Site } from '../sim/sites';
 import type { CityView } from '../sim/trade';
+import type { StoryCommand, StoryView } from '../story/types';
 
 export type ToWorker =
-  | { m: 'generate'; seed: string; size: SizeId; type: WorldType | 'random'; counts: Partial<Counts> }
+  | { m: 'generate'; seed: string; size: SizeId; counts: Partial<Counts> }
   | { m: 'new'; opt: SimOptions }
   | { m: 'load'; state: SimState }
   | { m: 'cmd'; c: Command }
   | { m: 'look'; nation: number; cell: number; city: number }
+  | { m: 'story'; c: StoryCommand }
   | { m: 'speed'; v: number }
   | { m: 'save'; slot: string }
   | { m: 'stop' };
 
 export interface WorldMsg {
-  m: 'world'; w: number; h: number; seed: string; size: SizeId; type: WorldType; land: number;
+  m: 'world'; w: number; h: number; seed: string; size: SizeId; land: number; parts: [number, number];
   terrain: Uint8Array; height: Uint8Array; relief: Uint8Array; starts: number[];
 }
 export interface NationInfo { id: number; name: string; color: number; minor: boolean }
@@ -40,9 +43,14 @@ export interface Frame {
   nations: NationLive[]; attacks: AttackView[]; boats: BoatView[]; cities: City[] | null; events: SimEvent[];
   offers: (Offer & { left: number })[]; pacts: { with: number; left: number }[]; wars: WarView[]; labels: Label[] | null;
   /** o'yinchining qo'riqchilari va unga tayyorlanayotgan hujumlar */
-  posts: Post[]; plots: { from: number; to: number; cell: number; left: number; sea: boolean }[];
+  posts: Post[]; plots: { from: number; to: number; cell: number; left: number; sea: boolean; site?: SiteKind }[];
+  sites: Site[];
+  /** qurilish narxi shunga ko'paytiriladi */
+  cheap: number;
   cityPrice: number; started: boolean; over: boolean;
   past: PastWar[]; traders: TraderView[]; roads: RoadView[] | null; look: NationLook | null; city: CityView | null;
+  /** o'zgarmagan bo'lsa null */
+  story: StoryView | null;
 }
 export type FromWorker =
   | WorldMsg

@@ -4,6 +4,8 @@ import { makeRelief } from '../sim/relief';
 import { Sim, type OfferKind } from '../sim/sim';
 import { cityView } from '../sim/trade';
 import { generateWorld, type World } from '../sim/worldgen';
+import { Story } from '../story/story';
+import { oldWorld, type OldType } from '../sim/worldgen4';
 import type { AttackView, Frame, FromWorker, NationLook, ToWorker } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -12,6 +14,7 @@ const send = (m: FromWorker, move: Transferable[] = []) => self.postMessage(m, m
 let world: World | null = null;
 let worldKey = '';
 let sim: Sim | null = null;
+let story: Story | null = null;
 /** Menyu orqasidagi jonli xarita: o'yinchisiz o'ynaladigan o'yin */
 let demo = false;
 let speed = 1;
@@ -23,9 +26,9 @@ let roadSig = '';
 let look = { nation: 0, cell: -1, city: -1 };
 let fleet: { at: number; block: NationLook['fleet'] } = { at: -99, block: null };
 
-function make(seed: string, size: World['size'], type: World['type'] | 'random', counts: Partial<Counts>): World {
-  const key = `${counts.realms}/${counts.minors}`;
-  if (!world || worldKey !== key || world.seed !== seed || world.size !== size || (type !== 'random' && world.type !== type)) world = generateWorld(seed, size, type, counts);
+function make(seed: string, size: World['size'], counts: Partial<Counts>, old?: OldType): World {
+  const key = `${counts.realms}/${counts.minors}/${old}`;
+  if (!world || worldKey !== key || world.seed !== seed || world.size !== size) world = old ? oldWorld(seed, size, old, counts) : generateWorld(seed, size, counts);
   worldKey = key;
   return world;
 }
@@ -36,12 +39,13 @@ function countsOf(o: Partial<Counts>): Partial<Counts> {
 }
 
 function sendWorld(w: World): void {
-  send({ m: 'world', w: w.w, h: w.h, seed: w.seed, size: w.size, type: w.type, land: w.land, terrain: w.terrain, height: w.height, relief: makeRelief(w), starts: w.realmStarts });
+  send({ m: 'world', w: w.w, h: w.h, seed: w.seed, size: w.size, land: w.land, parts: w.parts, terrain: w.terrain, height: w.height, relief: makeRelief(w), starts: w.realmStarts });
 }
 
 function begin(s: Sim, show = false): void {
   sim = s;
   demo = show;
+  story = show ? null : new Story(s);
   citySig = '';
   roadSig = '';
   look = { nation: 0, cell: -1, city: -1 };
@@ -60,33 +64,32 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   try {
     switch (q.m) {
       case 'generate': {
-        sim = null;
-        const w = make(q.seed, q.size, q.type, q.counts);
+        sim = story = null;
+        const w = make(q.seed, q.size, q.counts);
         sendWorld(w);
-        const s = new Sim(w, { seed: q.seed, size: q.size, type: w.type, difficulty: 1, name: '', color: 0xf3eedd, ...q.counts });
+        const s = new Sim(w, { seed: q.seed, size: q.size, difficulty: 1, name: '', color: 0xf3eedd, ...q.counts });
         s.s.over = true;
         begin(s, true);
         break;
       }
       case 'new': {
-        const w = make(q.opt.seed, q.opt.size, q.opt.type, countsOf(q.opt));
-        // Tur aniq yozib qo'yiladi: saqlangan o'yin aynan shu dunyoni qayta quradi
-        begin(new Sim(w, { ...q.opt, type: w.type }));
+        begin(new Sim(make(q.opt.seed, q.opt.size, countsOf(q.opt)), q.opt));
         break;
       }
       case 'load': {
         world = null;
         const o = q.state.opt;
-        const w = make(o.seed, o.size, o.type, countsOf(o));
+        const w = make(o.seed, o.size, countsOf(o), o.type);
         sendWorld(w);
         begin(new Sim(w, o, q.state));
         break;
       }
       case 'cmd': if (sim) { sim.command(q.c); frame(sim); } break;
+      case 'story': if (sim && story) { story.command(q.c); frame(sim); } break;
       case 'look': look = q; fleet.at = -99; if (sim) frame(sim); break;
       case 'speed': speed = q.v; if (sim) frame(sim); break;
       case 'save': if (sim) send({ m: 'saved', slot: q.slot, state: sim.s }); break;
-      case 'stop': sim = null; break;
+      case 'stop': sim = story = null; break;
     }
   } catch (err) {
     send({ m: 'error', text: String((err as Error)?.stack ?? err) });
@@ -139,6 +142,7 @@ function sparse(q: Float32Array, step: number): number[] {
 
 function frame(s: Sim): void {
   const me = s.s.player, st = s.s;
+  story?.update(s.events);
   const cells = Int32Array.from(new Set(s.dirty));
   s.dirty.length = 0;
   const owners = new Uint8Array(cells.length);
@@ -185,7 +189,9 @@ function frame(s: Sim): void {
     roads: roads === roadSig ? null : st.roads.map((r, i) => ({ sea: r.sea, path: sparse(curve(r.path, s.w), r.sea ? 5 : 3), mine: r.sea && st.traders.some((t) => t.road === i && t.owner === me) })),
     look: look.nation ? lookAt(s, look.nation) : null,
     city: look.city >= 0 ? (() => { const c = st.cities.find((q) => q.cell === look.city && q.owner === me); return c ? cityView(s, c) : null; })() : null,
+    sites: st.sites.map((q) => ({ ...q, owner: st.owner[q.cell] })), cheap: s.perk(me).price,
     cityPrice: s.cityPrice(st.nations[me]), started: st.nations[me].alive || st.over, over: st.over,
+    story: story?.changed ? story.view() : null,
   };
   citySig = sig;
   roadSig = roads;
