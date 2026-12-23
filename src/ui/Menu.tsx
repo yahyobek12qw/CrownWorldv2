@@ -8,12 +8,13 @@ import { listSaves, type SaveRow } from '../worker/storage';
 import { CRESTS } from '../sim/faces';
 import { Emblem } from './art';
 import { Pennant } from './bits';
+import { guideOn, keepGuide } from './Guide';
 import { Help } from './Hud';
 import { Unvon } from './ornament';
 import { freshSeed, remember } from './seed';
 import { clock, DIFF, SIZE } from './uz';
 
-export const VERSION = '1.4';
+export const VERSION = '1.5';
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
 export const paint = (hue: number, shade: number): number =>
@@ -23,7 +24,8 @@ const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const KEY = 'crownworld2.menu2';
 interface Prefs { name: string; crest: number; hue: number; shade: number; size: SizeId; diff: number; realms: number; minors: number }
 function prefs(): Prefs {
-  const base: Prefs = { name: 'Turoniya', crest: 0, hue: 134, shade: 0.72, size: 'M', diff: 1, realms: SIZES.M.realms, minors: SIZES.M.minors };
+  // Birinchi marta kirgan odam oson darajadan boshlaydi, tanlagan darajasi keyin eslab qolinadi
+  const base: Prefs = { name: 'Turoniya', crest: 0, hue: 134, shade: 0.72, size: 'M', diff: 0, realms: SIZES.M.realms, minors: SIZES.M.minors };
   try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return base; }
 }
 
@@ -71,7 +73,7 @@ function Overview({ world }: { world: WorldMsg | null }) {
   return <canvas ref={ref} width={W} height={H} className={world ? '' : 'wait'} aria-label="Butun dunyo xaritasi" />;
 }
 
-export function Menu({ client, onPlay }: { client: Client; onPlay: () => void }) {
+export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: number) => void }) {
   const [p, setP] = useState(prefs);
   const [seed, setSeed] = useState(() => freshSeed(p.size));
   const typed = useRef(false); // urug'ni o'yinchining o'zi yozgan
@@ -79,7 +81,9 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
   const [saves, setSaves] = useState<SaveRow[]>([]);
   const [tab, setTab] = useState<'new' | 'saves' | 'help'>('new');
   const [tint, setTint] = useState<'color' | 'crest' | ''>('');
+  const [edit, setEdit] = useState(false);
   const [more, setMore] = useState(false);
+  const [teach, setTeach] = useState(guideOn);
   const open = (k: 'color' | 'crest') => () => setTint(tint === k ? '' : k);
   const set = (q: Partial<Prefs>) => setP((o) => ({ ...o, ...q }));
   const color = paint(p.hue, p.shade);
@@ -94,7 +98,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
 
   const w = client.world;
   const ready = w && !client.busy && w.seed === (seed.trim() || '0') && w.size === p.size;
-  const play = (s: SaveRow) => () => { client.load(s.state); onPlay(); };
+  const play = (s: SaveRow) => () => { client.load(s.state); onPlay(s.time); };
   useEffect(() => { if (ready) remember(w.seed, w.size); }, [ready, w]);
   const world = worldName(seed.trim() || '0'), last = saves[0];
   return (
@@ -103,29 +107,35 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: () => void })
         <div className="title"><Unvon w={440} h={150} /><h1>Tojnoma</h1></div>
         <nav>{([['new', "Yangi o'yin"], ['saves', 'Saqlanganlar'], ['help', "Qo'llanma"]] as const).map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</nav>
         {tab === 'help' ? <Help /> : tab === 'saves' ? (saves.length ? saves.map((s) => <Saved key={s.slot} s={s} open={play(s)} />) : <p className="note">Hali saqlangan o'yin yo'q. O'yin o'zi har 45 soniyada saqlanadi.</p>) : <>
-          {!more && !tint && <p className="lead"><i>B</i>ir kechada saltanat quladi, toj besh bo'lakka singan. To'rt guvohdan biri otangizni sotgan. Kimligini toping, toj bo'laklarini yig'ing, yurtni qayta birlashtiring.</p>}
-          <div className="realm"><Pennant color={color} w={30} h={50} crest={p.crest} />
-            <label><small>Davlatingiz nomi</small><input value={p.name} maxLength={16} onChange={(e) => set({ name: e.target.value })} aria-label="Davlat nomi" /></label>
-            <span className="links"><button className={tint === 'color' ? 'on' : ''} onClick={open('color')} aria-expanded={tint === 'color'}>Rangi</button><button className={tint === 'crest' ? 'on' : ''} onClick={open('crest')} aria-expanded={tint === 'crest'}>Gerbi</button></span>
-          </div>
-          {tint === 'crest' && <div className="crests">{Array.from({ length: CRESTS }, (_, i) => <button key={i} className={i === p.crest ? 'on' : ''} onClick={() => set({ crest: i })} aria-label={`${i + 1}-gerb`} aria-pressed={i === p.crest}><svg width={30} height={30} viewBox="0 0 26 26"><Emblem n={i} x={0} y={0} size={26} /></svg></button>)}</div>}
-          {tint === 'color' && <div className="tint">
-            <label>Tusi<input type="range" min={0} max={359} value={p.hue} onChange={(e) => set({ hue: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 60, 120, 180, 240, 300, 359].map((h) => css(paint(h, Math.min(0.55, p.shade)))).join()})` }} /></label>
-            <label>To'qligi<input type="range" min={0} max={1} step={0.01} value={p.shade} onChange={(e) => set({ shade: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((s) => css(paint(p.hue, s))).join()})` }} /></label>
-          </div>}
-          <div className="levels" role="group" aria-label="Qiyinlik">{DIFF.map(([, b], i) => <button key={b} className={i === p.diff ? 'on' : ''} aria-pressed={i === p.diff} onClick={() => set({ diff: i })}>{b}</button>)}</div>
-          {more && <div className="world">
-            <div className="levels" role="group" aria-label="Xarita hajmi"><span>Xarita hajmi</span>{(['S', 'M', 'L'] as const).map((s) => <button key={s} className={s === p.size ? 'on' : ''} title={`${SIZES[s].w} × ${SIZES[s].h}`} aria-pressed={s === p.size} onClick={() => { set({ size: s, realms: SIZES[s].realms, minors: SIZES[s].minors }); if (s !== p.size && !typed.current) another(s); }}>{SIZE[s]}</button>)}</div>
-            <Stepper text="Raqib davlatlar" v={p.realms} set={(realms) => set({ realms })} range={COUNTS.realms} step={1} />
-            <Stepper text="Mayda bekliklar" v={p.minors} set={(minors) => set({ minors })} range={COUNTS.minors} step={10} />
-            <div className="step"><span>Xarita urug'i</span><input value={seed} maxLength={20} onChange={(e) => { typed.current = true; setSeed(e.target.value); }} aria-label="Xarita urug'i" /></div>
-          </div>}
+          {!edit && <p className="lead"><i>B</i>ir kechada saltanat quladi, toj besh bo'lakka singan. To'rt guvohdan biri otangizni sotgan. Kimligini toping, toj bo'laklarini yig'ing, yurtni qayta birlashtiring.</p>}
+          {!edit ? <div className="realm brief"><Pennant color={color} w={30} h={50} crest={p.crest} />
+            <span><b>{p.name.trim() || 'Turoniya'}</b><small>{DIFF[p.diff][1]} daraja, {SIZE[p.size].toLowerCase()} dunyo</small></span>
+            <button onClick={() => setEdit(true)} aria-expanded={false}>O'zgartirish</button>
+          </div> : <>
+            <div className="realm"><Pennant color={color} w={30} h={50} crest={p.crest} />
+              <label><small>Davlatingiz nomi</small><input value={p.name} maxLength={16} onChange={(e) => set({ name: e.target.value })} aria-label="Davlat nomi" /></label>
+              <span className="links"><button className={tint === 'color' ? 'on' : ''} onClick={open('color')} aria-expanded={tint === 'color'}>Rangi</button><button className={tint === 'crest' ? 'on' : ''} onClick={open('crest')} aria-expanded={tint === 'crest'}>Gerbi</button></span>
+            </div>
+            {tint === 'crest' && <div className="crests">{Array.from({ length: CRESTS }, (_, i) => <button key={i} className={i === p.crest ? 'on' : ''} onClick={() => set({ crest: i })} aria-label={`${i + 1}-gerb`} aria-pressed={i === p.crest}><svg width={30} height={30} viewBox="0 0 26 26"><Emblem n={i} x={0} y={0} size={26} /></svg></button>)}</div>}
+            {tint === 'color' && <div className="tint">
+              <label>Tusi<input type="range" min={0} max={359} value={p.hue} onChange={(e) => set({ hue: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 60, 120, 180, 240, 300, 359].map((h) => css(paint(h, Math.min(0.55, p.shade)))).join()})` }} /></label>
+              <label>To'qligi<input type="range" min={0} max={1} step={0.01} value={p.shade} onChange={(e) => set({ shade: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((s) => css(paint(p.hue, s))).join()})` }} /></label>
+            </div>}
+            <div className="levels" role="group" aria-label="Qiyinlik">{DIFF.map(([, b], i) => <button key={b} className={i === p.diff ? 'on' : ''} aria-pressed={i === p.diff} onClick={() => set({ diff: i })}>{b}</button>)}</div>
+            {more && <div className="world">
+              <div className="levels" role="group" aria-label="Xarita hajmi"><span>Xarita hajmi</span>{(['S', 'M', 'L'] as const).map((s) => <button key={s} className={s === p.size ? 'on' : ''} title={`${SIZES[s].w} × ${SIZES[s].h}`} aria-pressed={s === p.size} onClick={() => { set({ size: s, realms: SIZES[s].realms, minors: SIZES[s].minors }); if (s !== p.size && !typed.current) another(s); }}>{SIZE[s]}</button>)}</div>
+              <Stepper text="Raqib davlatlar" v={p.realms} set={(realms) => set({ realms })} range={COUNTS.realms} step={1} />
+              <Stepper text="Mayda bekliklar" v={p.minors} set={(minors) => set({ minors })} range={COUNTS.minors} step={10} />
+              <div className="step"><span>Xarita urug'i</span><input value={seed} maxLength={20} onChange={(e) => { typed.current = true; setSeed(e.target.value); }} aria-label="Xarita urug'i" /></div>
+            </div>}
+            <div className="levels teach" role="group" aria-label="O'yin boshida xaritada o'rgatish"><span>Boshida xaritada o'rgatish</span>{([[true, 'Ha'], [false, "Yo'q"]] as const).map(([v, t]) => <button key={t} className={v === teach ? 'on' : ''} aria-pressed={v === teach} onClick={() => { setTeach(v); keepGuide(v); }}>{t}</button>)}</div>
+            <div className="ends"><button className="link" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Dunyo sozlamalarini yopish' : 'Dunyo sozlamalari'}</button><button className="link" onClick={() => { setEdit(false); setMore(false); setTint(''); }}>Tayyor</button></div>
+          </>}
           <button className="play" disabled={!ready} onClick={() => {
             client.start({ seed: w!.seed, size: p.size, difficulty: p.diff, name: p.name.trim() || 'Turoniya', color, crest: p.crest, realms: p.realms, minors: p.minors });
             onPlay();
-          }}>{ready ? 'Qissani boshlash' : 'Dunyo yaratilmoqda…'}</button>
+          }}>{ready ? "O'ynash" : 'Dunyo yaratilmoqda…'}</button>
           {last && <button className="resume" onClick={play(last)}><b>Davom etish</b><small>{last.name}, {worldName(last.state.opt.seed)}, {clock(last.time)} o'ynalgan</small></button>}
-          <button className="link" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Sozlamalarni yopish' : 'Dunyo sozlamalari'}</button>
         </>}
         <small className="edition">Sinov nashri, versiya {VERSION}</small>
       </aside>

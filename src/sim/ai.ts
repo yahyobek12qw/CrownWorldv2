@@ -34,7 +34,8 @@ export function think(sim: Sim, n: Nation): void {
   // 2. Hujumga javob
   let threat = 0, foe = 0;
   for (const a of s.attacks) if (a.to === n.id && !a.home && a.troops > threat) { threat = a.troops; foe = a.from; }
-  if (foe && n.ready > threat * 0.5 && n.ready > n.pop * 0.05) hit(sim, n, foe, 0.55);
+  const fight = foe && s.nations[foe].human ? sim.warOf(n.id, foe) : undefined;
+  if (foe && n.ready > threat * 0.5 && n.ready > n.pop * 0.05 && !(fight && sim.sated(fight, n.id))) hit(sim, n, foe, 0.55);
 
   // 3. Sulh
   let wars = 0;
@@ -46,7 +47,9 @@ export function think(sim: Sim, n: Nation): void {
     const land = w.a === n.id ? w.landA : -w.landA;
     const weak = sim.might(n) < sim.might(s.nations[other]) * 0.8;
     const idle = sim.time - w.last > 40;
-    const sated = land > 0.2 * s.nations[other].cells && age > 60;
+    const sated = sim.sated(w, n.id), calmed = sated && s.nations[other].human;
+    // O'yinchidan ko'zlagan yerini oldi: askarini qaytaradi va sulh kutadi, o'yinchi butunlay yo'q bo'lib ketmaydi
+    if (calmed) { sim.callBack(n.id, other); sim.ask(n.id, other, 'peace'); }
     const M = sim.might(n), F = sim.might(s.nations[other]);
     // Butunlay yengilgandan ko'ra bo'ysunish afzal. Yutayotgan tomon esa buni talab qiladi.
     if (age > 45 && land < -0.2 * n.cells && M < F * 0.45 && rng.next() < 0.3) sim.ask(n.id, other, 'submit');
@@ -71,7 +74,8 @@ export function think(sim: Sim, n: Nation): void {
       const edge = sim.border[row + m.id];
       if (edge < 3 || sim.pactOf(n.id, m.id)) continue;
       if (!m.minor && early && !sim.warOf(n.id, m.id)) continue; // avval bo'sh yer va bekliklar
-      const atWar = !!sim.warOf(n.id, m.id);
+      const war = sim.warOf(n.id, m.id), atWar = !!war;
+      if (war && m.human && sim.sated(war, n.id)) continue;
       if (!m.minor && !atWar && (rest < 200 || n.lord)) continue;
       if (!m.minor && !atWar && wars >= 1 + (n.bold > 0.6 ? 1 : 0)) continue;
       // Allaqachon ikki urushda turgan davlatga hamma birdan yopirilmaydi
@@ -148,8 +152,9 @@ const SEA_REACH = 130, SEA_FREE = 260;
 
 function hit(sim: Sim, n: Nation, to: number, share: number): void {
   if (sim.pactOf(n.id, to)) return;
-  const def = sim.s.nations[to].ready;
-  const troops = Math.min(n.ready * share, def * 3 + sim.s.nations[to].cells * 1.6 + 200);
+  // Frontdagi askar ham hisobda: qo'shin keragidan ortiq to'planib boravermaydi
+  const B = sim.s.nations[to], out = sim.s.attacks.find((a) => a.from === n.id && a.to === to && !a.home)?.troops ?? 0;
+  const troops = Math.min(n.ready * share, B.ready * 3 + B.cells * 1.6 + 200 - out);
   const goal = prize(sim, n, to), c = goal && sim.touches(n, goal.cell, to) ? goal.cell : edgeCell(sim, n, to);
   if (c >= 0) sim.order(n, c, Math.floor(troops));
 }

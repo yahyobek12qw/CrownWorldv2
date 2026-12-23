@@ -16,6 +16,8 @@ const phone = () => window.innerWidth <= 700;
 interface Props {
   client: Client; share: number; setShare: (n: number) => void; building: boolean; setBuilding: (b: boolean) => void; posting: boolean; setPosting: (b: boolean) => void;
   focus: (id: number) => void; goCell: (cell: number) => void; ruins: number; onRuins: () => void; onHome: () => void; onMenu: () => void; onStory: () => void;
+  /** Boshlash uchun qulay joy; guided: u xaritada belgilab turilibdi */
+  spot: { cell: number; site: Site } | null; guided: boolean;
 }
 
 /**
@@ -39,7 +41,9 @@ export function Page(p: Props) {
         <i className={open ? 'dn' : 'up'} />
       </button>
       <Time client={client} onHome={p.onHome} onMenu={p.onMenu} />
-      {!f.started ? <div className="begin"><h4>Boshlash joyini tanlang</h4><p>Xaritadagi istalgan bo'sh yerni bosing. Dumaloq belgilar noyob joylar: ularga yaqin boshlasangiz, foydasini tezroq olasiz.</p>
+      {!f.started ? <div className="begin"><h4>Boshlash joyini tanlang</h4>{p.guided && p.spot ? <p>Qizil belgi turgan joy qulay: yaqinida {SITE_TEXT[p.spot.site.kind][0].toLowerCase()} bor. Xohlasangiz, boshqa bo'sh yerni bosing.</p> : <>
+        <p>Xaritadagi istalgan bo'sh yerni bosing. Dumaloq belgilar noyob joylar: ularga yaqin boshlasangiz, foydasini tezroq olasiz.</p>
+        {p.spot && <button className="gold" onClick={() => client.cmd({ t: 'start', cell: p.spot!.cell })}>Qulay joydan boshlash</button>}</>}
         <div className="sites">{f.sites.map((q) => <SiteRow key={q.cell} q={q} go={goCell} />)}</div></div> : <>
         {me.alive && <><Ledger client={client} /><Send {...p} /></>}
         <div className="rest">
@@ -72,19 +76,22 @@ function Stat({ icon, label, value, of, extra, k, bad }: { icon: string; label: 
 }
 
 function Ledger({ client }: { client: Client }) {
-  const recent = useRef<{ t: number; pop: number }[]>([]);
+  const recent = useRef<{ t: number; pop: number; army: number; lost: number }[]>([]);
   const f = client.frame!, me = client.live[client.player], out = me.away - f.posts.reduce((n, q) => n + q.troops, 0);
-  // Oxirgi bir daqiqada ko'p odam yo'qotilgan bo'lsa, aholi chizig'i qizaradi
+  const army = me.ready + me.away, lost = f.wars.reduce((n, w) => n + w.lostMine, 0), room = me.pop * POP.armyShare;
+  // Askar va aholi nega o'zgarayotgani ko'rinib tursin: oxirgi soniyalardagi haqiqiy o'zgarish o'lchanadi
   const log = recent.current;
   if (log.length && log[log.length - 1].t > f.time) log.length = 0;
-  if (!log.length || f.time - log[log.length - 1].t >= 1) log.push({ t: f.time, pop: me.pop });
-  while (log.length && f.time - log[0].t > 60) log.shift();
-  const hurt = me.pop < Math.max(...log.map((q) => q.pop)) * 0.94;
+  if (!log.length || f.time - log[log.length - 1].t >= 1) log.push({ t: f.time, pop: me.pop, army, lost });
+  while (log.length > 2 && f.time - log[1].t >= 4) log.shift();
+  const old = log[0], sec = Math.max(1, f.time - old.t), fight = Math.max(0, lost - old.lost) / sec, net = (me.pop - old.pop) / sec, gain = (army - old.army) / sec;
+  const flow = fight >= 5 ? net : me.growth, hard = fight >= Math.max(5, army * 0.002), per = (n: number) => `${n >= 0 ? '+' : '−'}${full(Math.abs(n))}/s`;
+  const note = hard ? `−${full(fight)}/s jangda` : out >= 1 ? `${short(out)} yurishda` : gain >= 1 && army < room * 0.98 ? per(gain) : '';
   return (
     <div className="ledger">
       <Stat icon="gold" label="Oltin" value={full(me.gold)} extra={`+${me.income.toFixed(1)}/s`} />
-      <Stat icon="people" label="Aholi" value={short(me.pop)} of={short(me.cap)} extra={`${me.growth >= 0 ? '+' : '−'}${Math.abs(Math.round(me.growth))}/s`} k={me.pop / me.cap} bad={hurt || me.growth < 0} />
-      <Stat icon="soldier" label="Tayyor askar" value={short(me.ready)} extra={out >= 1 ? `${short(out)} yurishda` : ''} k={me.ready / Math.max(1, me.pop * POP.armyShare)} />
+      <Stat icon="people" label="Aholi" value={short(me.pop)} of={short(me.cap)} extra={per(flow)} k={me.pop / me.cap} bad={flow < -0.5} />
+      <Stat icon="soldier" label="Tayyor askar" value={short(me.ready)} extra={note} k={me.ready / Math.max(1, room)} bad={hard} />
     </div>
   );
 }
@@ -174,6 +181,8 @@ function Realms({ client, focus, go }: { client: Client; focus: (n: number) => v
 /** Xarita ustidagi yurishlar: hujum, qamal, kema, tayyorgarlik va shartnomalar */
 export function Orders({ client, share, go }: { client: Client; share: number; go: (x: number, y: number) => void }) {
   const f = client.frame!, me = client.live[client.player], w = client.world!.w, mine = client.player, name = (n: number) => client.nations[n].name;
+  /** Sulh oxirgi marta qachon so'ralgan: ketma-ket so'rab bo'lmaydi */
+  const asked = useRef<Record<number, number>>({});
   const flag = (n: number) => n > 0 && <Pennant color={client.shade(n)} w={8} h={11} />;
   const soon = f.pacts.filter((q) => q.left < 30), calm = f.pacts.length - soon.length;
   const back = (id: number) => <button className="x" onClick={() => client.cmd({ t: 'retreat', id })} aria-label="Askarni qaytarish" title="Askarni qaytarish">×</button>;
@@ -183,7 +192,14 @@ export function Orders({ client, share, go }: { client: Client; share: number; g
         <span key={`p${q.from}`} className="order plot"><button onClick={() => go(q.cell % w, Math.floor(q.cell / w))} title={q.site ? `Maqsadi: ${SITE_TEXT[q.site][0]}` : q.sea ? 'Dengizdan hujumga tayyorlanmoqda' : "Chegarada qo'shin to'playapti"}><Icon n="alarm" size={14} />{q.site && <Icon n={q.site} size={14} />} {name(q.from)} hujumga tayyor <em>{clock(q.left)}</em></button>
           {client.owner[q.cell] === mine && me.ready * share >= 10 && <button className="guard" onClick={() => client.cmd({ t: 'post', cell: q.cell, share })} title={`${short(me.ready * share)} askarni shu yerga qo'yish`}>Himoyalash</button>}</span>
       ))}
-      {f.attacks.filter((a) => a.to === mine && !a.home && a.troops > 20).map((a) => <button key={a.id} className="order raid" onClick={() => go(a.x, a.y)}><Icon n="keep" size={14} /><b>{short(a.troops)}</b> {name(a.from)} bostirib kirdi</button>)}
+      {f.attacks.filter((a) => a.to === mine && !a.home && a.troops > 20).map((a) => {
+        const calm = f.offers.find((o) => o.from === a.from && o.kind === 'peace'), wait = f.time - (asked.current[a.from] ?? -99) < 25;
+        return (
+          <span key={a.id} className="order raid"><button onClick={() => go(a.x, a.y)} title={`Hozir hujumda ${short(a.troops)} askari bor, ${short(a.lost)} tasini yo'qotdi`}><Icon n="keep" size={14} /><b>{short(a.troops)}</b> {name(a.from)} hujumda{a.lost >= 1 && <em>−{short(a.lost)}</em>}</button>
+            {calm ? <button className="guard" onClick={() => client.cmd({ t: 'answer', id: calm.id, yes: true })}>Sulhga rozilik</button>
+              : !client.nations[a.from].minor && !me.lord && <button className="guard" disabled={wait} onClick={() => { asked.current[a.from] = f.time; client.cmd({ t: 'ask', to: a.from, kind: 'peace' }); }}>Sulh so'rash</button>}</span>
+        );
+      })}
       {f.attacks.filter((a) => a.from === mine && !a.home).map((a) => <span key={a.id} className="order"><button onClick={() => go(a.x, a.y)}><Icon n="sword" size={13} /><b>{short(a.troops)}</b> {flag(a.to)} {a.to ? name(a.to) : "Bo'sh yer"}</button>{back(a.id)}</span>)}
       {f.boats.filter((b) => b.from === mine && !b.back).map((b) => <span key={b.id} className="order"><button onClick={() => go(b.x, b.y)}><Icon n="ship" size={14} /><b>{short(b.troops)}</b> kemada <em>{clock(b.left)}</em></button>{back(b.id)}</span>)}
       {f.attacks.filter((a) => a.from === mine && a.home && a.troops >= 1).map((a) => <span key={a.id} className="order home" title="Askar uyga qaytmoqda"><Icon n="back" size={13} /><b>{short(a.troops)}</b> {flag(a.to)} {a.to ? name(a.to) : 'Qaytmoqda'}</span>)}
