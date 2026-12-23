@@ -1029,7 +1029,7 @@ export class MapView {
       const r = el.getBoundingClientRect();
       this.zoomAt(Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : 0.0014)), e.clientX - r.left, e.clientY - r.top);
     }, { passive: false });
-    on(window, 'keydown', (e: KeyboardEvent) => { if (!(e.target instanceof HTMLInputElement) && !e.ctrlKey && !e.metaKey) this.keys.add(e.key.toLowerCase()); });
+    on(window, 'keydown', (e: KeyboardEvent) => { if (!(e.target as Element).matches?.('input, textarea') && !e.ctrlKey && !e.metaKey) this.keys.add(e.key.toLowerCase()); });
     on(window, 'keyup', (e: KeyboardEvent) => { this.keys.delete(e.key.toLowerCase()); });
     on(window, 'blur', () => this.keys.clear());
   }

@@ -17,6 +17,8 @@ import { Guide, guideOn, keepGuide, landOf } from './Guide';
 import { Menu, VERSION } from './Menu';
 import { listen } from '../sound/listen';
 import { sound } from '../sound/sound';
+import { track } from '../track/track';
+import { FeedbackButton } from './Feedback';
 import { Volume } from './Volume';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
 
@@ -204,6 +206,10 @@ export function App() {
     return { pan: Math.max(-1, Math.min(1, (q.x / w) * 2 - 1)), near: Math.max(0.35, 1 - out / 500) };
   }), []);
 
+  // ---- Ismsiz hisob: qancha o'ynalgani va qayerda to'xtalgani
+  useEffect(() => track.start(client, VERSION), []);
+  useEffect(() => { track.guide = Math.max(track.guide, guide); }, [guide]);
+
   // ---- Unvon oshishi
   const mine = client.live[client.player];
   const tier = mine && client.world ? tierOf(mine.cells / client.world.land) : 0;
@@ -233,7 +239,7 @@ export function App() {
   // ---- Tugmalar
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if (live.current.phase !== 'play' || e.target instanceof HTMLInputElement) return;
+      if (live.current.phase !== 'play' || (e.target as Element).matches?.('input, textarea')) return;
       if (e.key >= '1' && e.key <= '9') setShare(+e.key / 10);
       if (e.key === '0') setShare(1);
       if (e.key === ' ') {
@@ -349,6 +355,7 @@ export function App() {
           <Volume />
           <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
           <button onClick={() => client.setBrief(!client.brief)}>Maktublar: {client.brief ? 'faqat muhimi' : 'hammasi'}</button>
+          <FeedbackButton />
           <button onClick={toMenu}>O'yindan chiqish</button>
           <small>Xarita urug'i <b>{client.world?.seed}</b>, versiya {VERSION}</small>
         </>}
@@ -361,6 +368,7 @@ export function App() {
         <Epilogue client={client} />
         {mine && <p className="note">Aholi {short(mine.pop)}, vaqt {Math.floor((f?.time ?? 0) / 60)} daqiqa</p>}
         <button className="gold" onClick={toMenu}>Yangi o'yin</button>
+        <FeedbackButton />
         <button onClick={() => { setEnd(null); client.speed(1); }}>Kuzatishda davom etish</button>
       </Panel></div>}
       {stale && <div className="fresh"><span>O'yinning yangi versiyasi chiqdi</span><button className="gold" onClick={refresh}>{started ? 'Saqlab yangilash' : 'Yangilash'}</button></div>}

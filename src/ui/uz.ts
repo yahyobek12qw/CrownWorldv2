@@ -78,5 +78,6 @@ export const HELP: [string, string][] = [
   ["Bo'ysundirish", "Kuchsiz davlatdan bo'ysunishni talab qiling: yerini olmasdan oltin va askar olasiz. Uning yeri g'alabaga ham hisoblanadi."],
   ['Yer turi', "O'rmon, botqoq, tog' va daryodan o'tish qimmatroq. Shahar atrofi kuchli himoyalangan."],
   ['Xarita', "Sudrab suring, g'ildirak bilan yaqinlashtiring. WASD ham ishlaydi. H tugmasi yeringizni ko'rsatadi. Bo'sh joy tugmasi: pauza, M: ovozni o'chirish."],
+  ['Maxfiylik', "O'yin qancha o'ynalgani va qayerda to'xtalgani ismsiz sanaladi, shunga qarab o'yin yaxshilanadi. Ism, manzil va boshqa saytlar kuzatilmaydi. Brauzeringizda kuzatmaslik so'rovi yoqilgan bo'lsa, hech narsa sanalmaydi."],
 ];
 export const clock = (s: number): string => { const t = Math.max(0, s); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
