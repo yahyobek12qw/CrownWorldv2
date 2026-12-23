@@ -685,7 +685,7 @@ export class Sim {
           // Yo'qotish ikki tomonda deyarli teng, katta qo'shin faqat biroz yutadi
           cost = (0.4 * terr + WAR.attrition * terr * wall * Math.pow(d, 0.75) * Math.pow(m, 0.25)) * this.perk(a.to).guard;
           // Qo'riqchi bor joyda zarbani asosan o'zi qabul qiladi
-          const part = g ? dg / d : 0, hit = WAR.attrition * Math.sqrt(m * d) + 0.3;
+          const part = g ? dg / d : 0, hit = Math.min(WAR.attrition * Math.sqrt(m * d) + 0.3, cost * WAR.most);
           if (g) {
             const q = Math.min(g.troops, (hit * part) / Math.sqrt(POST.bonus));
             g.troops -= q;
@@ -1050,8 +1050,22 @@ export class Sim {
     if (!w) return false;
     const mine = w.a === B.id ? w.lostA : w.lostB, theirs = w.a === B.id ? w.lostB : w.lostA;
     const land = w.a === B.id ? w.landA : -w.landA;
+    if (this.sated(w, B.id)) return true;
     const tired = (this.time - w.since) / 200 + Math.max(0, land) / Math.max(300, A.cells);
     return (land < 0 ? 0.35 : -0.1) + (mine > theirs ? 0.25 : 0) + tired + (1 - ratio) * 0.8 > 0.35 + B.bold * 0.3;
+  }
+
+  /** Bu urushda maqsadiga yetgan davlat: yetarlicha yer oldi, davom etishdan manfaatdor emas */
+  sated(w: War, id: number): boolean {
+    const land = w.a === id ? w.landA : -w.landA, foe = this.s.nations[w.a === id ? w.b : w.a];
+    // Bosib olingan yer urush boshidagi yerga nisbatan o'lchanadi
+    const share = land / Math.max(1, foe.cells + land), age = this.time - w.since;
+    return land > 0 && (foe.human ? age > 15 && share > DIFFICULTY[this.s.opt.difficulty].greed : age > WAR.satedTime && land > WAR.sated * foe.cells);
+  }
+
+  /** Hujumdagi askarni uyga qaytaradi */
+  callBack(from: number, to: number): void {
+    for (const a of this.s.attacks) if (a.from === from && a.to === to && !a.home) a.home = this.time + WAR.retreatTime;
   }
 
   /** v davlati l ga bo'ysunadi: urushi tugaydi, keyingi urushlari hukmdorniki bilan bir bo'ladi */

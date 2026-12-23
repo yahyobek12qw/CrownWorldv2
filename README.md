@@ -24,9 +24,11 @@ npm run build    # dist/ papkasi
 | `src/story/` | Qissa: `cast` hukmdorlar, `story` voqealar, `text` matnlar. O'yin hisobini faqat o'qiydi, unga hech narsa yozmaydi |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
-| `src/ui/` | React: `Menu` bosh sahifa, `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
+| `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
 
 Ko'rinish qo'lyozma miniatyurasidan olingan: qog'oz, lojuvard, zarhal va qizil siyoh. Xarita hoshiyali rasm ichida, hamma sonlar yonidagi sahifada, telefonda esa pastda.
+
+Urush qoidasi: jangda ikki tomon deyarli teng askar yo'qotadi. O'yinchiga hujum qilgan raqib oldindan ogohlantiradi, yerining bir qismini (`DIFFICULTY.greed`) olgach to'xtaydi va sulh taklif qiladi.
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 

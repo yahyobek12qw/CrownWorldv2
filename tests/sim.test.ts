@@ -10,8 +10,8 @@ const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficult
 const world = generateWorld(opt.seed, opt.size);
 const fresh = () => new Sim(world, structuredClone(opt));
 const run = (s: Sim, sec: number) => { for (let i = 0; i < sec * 10; i++) s.step(); };
-const freeCell = (s: Sim) => {
-  for (let c = 200 * s.w + 200; ; c++) if (s.terrain[c] && s.terrain[c] < 4 && !s.s.owner[c]) return c;
+const freeCell = (s: Sim, row = 200) => {
+  for (let c = row * s.w + 200; ; c++) if (s.terrain[c] && s.terrain[c] < 4 && !s.s.owner[c]) return c;
 };
 
 /** Yarim-yarim bo'lingan sun'iy maydon: ikki davlat yuzma-yuz */
@@ -247,9 +247,41 @@ describe("o'yin", () => {
     expect(s.s.owner[151 * s.w + 231]).toBe(2);
   });
 
+  it("qo'shin necha baravar katta bo'lmasin, himoyachi hujumchidan ko'pi bilan 1,35 baravar ko'p yo'qotadi", () => {
+    const { s, a, b } = duel(60000, 3000);
+    const x = s.attack(a.id, b.id, 60000, 150 * s.w + 320);
+    a.ready = 0;
+    run(s, 10);
+    expect(x.taken).toBeGreaterThan(100);
+    expect(x.killed / x.lost).toBeLessThan(1.36);
+  });
+
+  it("raqib frontga keragidan ortiq askar yig'maydi, yerning bir qismini olgach to'xtab sulh so'raydi", () => {
+    const { s, a, b } = duel(60000, 6000);
+    b.human = true; s.s.player = b.id;
+    a.nextThink = 0;
+    const land = b.cells;
+    s.attack(a.id, b.id, 20000, 150 * s.w + 300);
+    let over = 0, waves = 0, last = 20000, offer = 0;
+    for (let i = 0; i < 1500; i++) {
+      s.step();
+      const x = s.s.attacks.find((q) => q.from === a.id && q.to === b.id && !q.home), now = x?.troops ?? 0;
+      // Yangi kuch qo'shilgan lahza: jami askar kerakli chegaradan oshmasin
+      if (now > last + 1) { waves++; over = Math.max(over, now - (b.ready * 3 + b.cells * 1.6 + 200)); }
+      last = now;
+      if (!offer && s.s.offers.some((o) => o.from === a.id && o.kind === 'peace')) offer = b.cells / land;
+    }
+    expect(waves).toBeGreaterThan(0);
+    expect(over).toBeLessThan(500);
+    expect(offer).toBeGreaterThan(0.6);
+    // Taklifga javob berilmasa ham raqib qolgan yerni bosib ketmaydi
+    expect(b.alive).toBe(true);
+    expect(b.cells / land).toBeGreaterThan(0.6);
+  });
+
   it("raqib o'yinchiga ogohlantirmasdan urush ochmaydi va urushlar soni chegaradan oshmaydi", () => {
     const s = fresh();
-    s.command({ t: 'start', cell: freeCell(s) });
+    s.command({ t: 'start', cell: freeCell(s, 300) });
     const me = s.s.player, plots = new Map<number, number>();
     let sudden = 0, most = 0, seen = 0;
     for (let i = 0; i < 12000 && s.s.nations[me].alive; i++) {

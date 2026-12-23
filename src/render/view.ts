@@ -209,8 +209,10 @@ export class MapView {
     this.relSig = '';
   }
 
-  fit(now = false): void {
-    this.goal = { x: this.w / 2, y: this.h / 2, z: Math.max(this.minZoom() * 1.02, (this.app.screen.height / this.h) * 0.62) };
+  /** Butun dunyo. Tor ekranga sig'masa, x ustuni o'rtaga olinadi */
+  fit(now = false, x = this.w / 2): void {
+    const z = Math.max(this.minZoom() * 1.02, (this.app.screen.height / this.h) * 0.62), half = this.app.screen.width / 2 / z;
+    this.goal = { x: half * 2 >= this.w ? this.w / 2 : Math.max(half, Math.min(this.w - half, x)), y: this.h / 2, z };
     if (now) this.cam = { ...this.goal };
   }
   private minZoom(): number { return Math.min(this.app.screen.width / this.w, this.app.screen.height / this.h) * 0.92; }

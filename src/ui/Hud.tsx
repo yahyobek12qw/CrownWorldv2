@@ -54,10 +54,13 @@ function SiteLine({ q }: { q: Site }) {
 const KIND_ICON: Record<OfferKind, string> = { peace: 'peace', pact: 'pact', submit: 'crown', demand: 'crown' };
 interface Reply { key: number; id: number; kind: OfferKind; text: string; good: boolean }
 
+/** Kichik ekran: takliflar yig'ilgan holda turadi */
+export const compact = () => window.innerWidth <= 700 || window.innerHeight <= 500;
+
 /** Kelgan takliflar va ularning natijasi: javob bir necha soniya shu yerda ko'rinib turadi */
 export function Offers({ client }: { client: Client }) {
   // Telefonda taklif xaritani yopib qo'ymasin: avval faqat sarlavhasi ko'rinadi
-  const [open, setOpen] = useState(() => window.innerWidth > 700 && window.innerHeight > 500);
+  const [open, setOpen] = useState(() => !compact());
   const [terms, setTerms] = useState(0);
   /** Bir vaqtda bitta taklif to'liq ochiq turadi, qolganlari bir qatorda: xarita ochiq qoladi */
   const [shown, setShown] = useState(0);
@@ -80,6 +83,9 @@ export function Offers({ client }: { client: Client }) {
     return () => { off(); timers.forEach(clearTimeout); };
   }, [client]);
   const f = client.frame, offers = f?.offers ?? [];
+  // Urushayotgan davlatning sulh taklifi yig'ilgan sarlavha ostida qolib ketmasin
+  const urgent = offers.find((o) => (o.kind === 'peace' || o.kind === 'demand') && f!.wars.some((w) => w.foe === o.from))?.id ?? 0;
+  useEffect(() => { if (urgent) { setShown(urgent); setOpen(true); } }, [urgent]);
   if (!f || !(offers.length + replies.length)) return null;
   const head = (id: number, right?: ReactNode) => {
     const n = client.nations[id];
@@ -315,8 +321,13 @@ function TradeTab({ client, v, details, setDetails }: { client: Client; v: CityV
   </>;
 }
 
+/** Avval boshlash uchun yetadigan beshta band, qolgani so'ralganda ochiladi */
 export function Help() {
-  return <dl className="help">{HELP.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>;
+  const [all, setAll] = useState(false);
+  return <>
+    <dl className="help">{HELP.slice(0, all ? undefined : 5).map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
+    {!all && <button className="link" onClick={() => setAll(true)}>Yana {HELP.length - 5} ta mavzu</button>}
+  </>;
 }
 
 export function Toasts({ list }: { list: { id: number; text: string; bad?: boolean }[] }) {

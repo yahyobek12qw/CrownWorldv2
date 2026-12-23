@@ -72,6 +72,7 @@ export const TRADE = {
 
 export const WAR = {
   attrition: 0.085, // to'qnashuvda bir katakdagi zichlikning shuncha qismi yo'qoladi
+  most: 1.35, // qo'shin necha baravar katta bo'lmasin, himoyachi hujumchidan ko'pi bilan shuncha marta ko'p askar yo'qotadi
   minFront: 12,
   emptyCost: 0.5,
   emptyDelay: 0.62, // bo'sh tekis katakni egallash vaqti, soniya
@@ -85,6 +86,8 @@ export const WAR = {
   maxBoats: 3,
   beach: 1.6, // desantdan keyin shuncha marta sekinroq siljiydi
   beachTime: 40,
+  sated: 0.2, // raqibining shuncha yerini olgan davlat to'yadi va sulh so'raydi
+  satedTime: 60,
   idle: 90, // shuncha vaqt jang bo'lmasa, urush o'zi so'nadi
 };
 
@@ -126,10 +129,11 @@ export const WIN_SHARE = 0.6;
 /**
  * gang: o'yinchi shuncha urushda bo'lsa, boshqa davlat unga yangi urush ochmaydi.
  * rest: oxirgi urushdan keyin o'yinchiga tinch vaqt. warn: hujumdan oldin necha soniya qo'shin to'planib, ogohlantirish chiqadi.
+ * greed: o'yinchi yerining shuncha ulushini olgan raqib to'xtaydi, askarini qaytaradi va sulh taklif qiladi.
  */
 export const DIFFICULTY = [
-  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300, gang: 1, rest: 240, warn: 50 },
-  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180, gang: 1, rest: 150, warn: 40 },
-  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90, gang: 2, rest: 80, warn: 30 },
-  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45, gang: 2, rest: 40, warn: 22 },
+  { think: 4.5, nerve: 2.4, onPlayer: 0.35, grace: 300, gang: 1, rest: 240, warn: 50, greed: 0.12 },
+  { think: 3, nerve: 2, onPlayer: 0.8, grace: 180, gang: 1, rest: 150, warn: 40, greed: 0.2 },
+  { think: 2, nerve: 1.75, onPlayer: 1.1, grace: 90, gang: 2, rest: 80, warn: 30, greed: 0.35 },
+  { think: 1.3, nerve: 1.5, onPlayer: 1.4, grace: 45, gang: 2, rest: 40, warn: 22, greed: 0.6 },
 ];
