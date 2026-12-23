@@ -16,7 +16,7 @@ import { freshSeed, remember } from './seed';
 import { MuteButton } from './Volume';
 import { clock, DIFF, SIZE } from './uz';
 
-export const VERSION = '1.7';
+export const VERSION = '1.8';
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
 export const paint = (hue: number, shade: number): number =>

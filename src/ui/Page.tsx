@@ -183,13 +183,13 @@ function Realms({ client, focus, go }: { client: Client; focus: (n: number) => v
 }
 
 /** Xarita ustidagi yurishlar: hujum, qamal, kema, tayyorgarlik va shartnomalar */
-export function Orders({ client, share, go }: { client: Client; share: number; go: (x: number, y: number) => void }) {
+export function Orders({ client, share, go, recall }: { client: Client; share: number; go: (x: number, y: number) => void; recall: (id: number) => void }) {
   const f = client.frame!, me = client.live[client.player], w = client.world!.w, mine = client.player, name = (n: number) => client.nations[n].name;
   /** Sulh oxirgi marta qachon so'ralgan: ketma-ket so'rab bo'lmaydi */
   const asked = useRef<Record<number, number>>({});
   const flag = (n: number) => n > 0 && <Pennant color={client.shade(n)} w={8} h={11} />;
   const soon = f.pacts.filter((q) => q.left < 30), calm = f.pacts.length - soon.length;
-  const back = (id: number) => <button className="x" onClick={() => client.cmd({ t: 'retreat', id })} aria-label="Askarni qaytarish" title="Askarni qaytarish">×</button>;
+  const back = (id: number) => <button className="guard back" onClick={() => recall(id)} title="Askar uyga qaytadi">Qaytarish</button>;
   return (
     <div className="orders">
       {f.plots.filter((q) => q.to === mine || client.live[q.to]?.lord === mine).map((q) => (
@@ -206,7 +206,8 @@ export function Orders({ client, share, go }: { client: Client; share: number; g
       })}
       {f.attacks.filter((a) => a.from === mine && !a.home).map((a) => <span key={a.id} className="order"><button onClick={() => go(a.x, a.y)}><Icon n="sword" size={13} /><b>{short(a.troops)}</b> {flag(a.to)} {a.to ? name(a.to) : "Bo'sh yer"}</button>{back(a.id)}</span>)}
       {f.boats.filter((b) => b.from === mine && !b.back).map((b) => <span key={b.id} className="order"><button onClick={() => go(b.x, b.y)}><Icon n="ship" size={14} /><b>{short(b.troops)}</b> kemada <em>{clock(b.left)}</em></button>{back(b.id)}</span>)}
-      {f.attacks.filter((a) => a.from === mine && a.home && a.troops >= 1).map((a) => <span key={a.id} className="order home" title="Askar uyga qaytmoqda"><Icon n="back" size={13} /><b>{short(a.troops)}</b> {flag(a.to)} {a.to ? name(a.to) : 'Qaytmoqda'}</span>)}
+      {f.attacks.filter((a) => a.from === mine && a.home && a.troops >= 1).map((a) => <span key={a.id} className="order home" title="Askar uyga qaytmoqda"><Icon n="back" size={13} /><b>{short(a.troops)}</b> uyga qaytmoqda</span>)}
+      {f.boats.filter((b) => b.from === mine && b.back).map((b) => <span key={b.id} className="order home" title="Kema uyga qaytmoqda"><Icon n="ship" size={13} /><b>{short(b.troops)}</b> uyga qaytmoqda <em>{clock(b.left)}</em></span>)}
       {calm > 0 && <span className="order pact" title={f.pacts.map((q) => `${name(q.with)} ${clock(q.left)}`).join(', ')}><Icon n="pact" size={13} />{calm} ta tinchlik shartnomasi</span>}
       {soon.map((q) => <span key={q.with} className="order pact"><Icon n="pact" size={13} />Hujum qilmaslik {flag(q.with)} {name(q.with)} <em>{clock(q.left)}</em></span>)}
       {me.lord > 0 && <span className="order pact"><Icon n="crown" size={13} />O'lpon {flag(me.lord)} {name(me.lord)}</span>}

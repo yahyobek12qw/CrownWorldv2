@@ -178,6 +178,50 @@ describe("o'yin", () => {
     expect(s.found(a, 150 * s.w + 350)).toBe('cityLand');
   });
 
+  it("yuborilgan qo'shin qaytariladi: front to'xtaydi, qolgan askarning hammasi uyga keladi", () => {
+    const { s, a } = duel(20000, 20000), w = s.w;
+    s.s.player = 2;
+    a.human = true;
+    s.command({ t: 'attack', cell: 150 * w + 360, share: 0.5 });
+    run(s, 8);
+    const q = s.s.attacks[0], cells = a.cells, ready = a.ready;
+    expect(cells).toBeGreaterThan(10000);
+    s.command({ t: 'retreat', id: q.id });
+    const left = q.troops;
+    run(s, 3);
+    // Hali yo'lda: yangi yer olinmaydi, askar yo'qotilmaydi, ikkinchi buyruq vaqtni cho'zmaydi
+    s.command({ t: 'retreat', id: q.id });
+    expect(q.troops).toBe(left);
+    expect(a.cells).toBe(cells);
+    expect(a.ready).toBeLessThan(ready + left * 0.9);
+    run(s, 2);
+    expect(s.s.attacks.length).toBe(0);
+    expect(a.ready).toBeGreaterThanOrEqual(ready + left * 0.99);
+    expect(a.cells).toBe(cells);
+  });
+
+  it("dengizdagi kema qaytariladi: qirg'oqqa tushmaydi, urush ham boshlanmaydi", () => {
+    const { s, a } = duel(5000, 5000), w = s.w;
+    s.s.player = 2;
+    a.human = true;
+    // Ikki davlat orasida 40 katak kenglikda dengiz
+    for (let y = 0; y < s.h; y++) for (let x = 280; x < 320; x++) { const c = y * w + x; s.terrain[c] = 0; s.world.sea[c] = 1; s.s.owner[c] = 0; }
+    s.census();
+    s.command({ t: 'fleet', cell: 150 * w + 330, share: 0.4 });
+    const b = s.s.boats[0], troops = b.troops, ready = a.ready;
+    expect(troops).toBeGreaterThan(1900);
+    run(s, 4);
+    s.command({ t: 'retreat', id: b.id });
+    expect(b.back).toBe(true);
+    run(s, 2);
+    expect(s.s.boats.length).toBe(1);
+    run(s, 4);
+    expect(s.s.boats.length).toBe(0);
+    expect(a.ready).toBeGreaterThanOrEqual(ready + troops * 0.99);
+    expect(s.s.attacks.length).toBe(0);
+    expect(s.warOf(2, 3)).toBeUndefined();
+  });
+
   it("orolga askar kemada boradi va qirg'oqqa tushadi", () => {
     const { s } = duel(5000, 5000);
     const w = s.w, sea = s.world.sea;

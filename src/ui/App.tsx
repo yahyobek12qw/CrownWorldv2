@@ -79,6 +79,14 @@ export function App() {
     setTimeout(() => setToasts((t) => t.filter((q) => q.id !== id)), ms);
   }, []);
 
+  /** Yuborilgan qo'shin yoki kemani uyga qaytaradi */
+  const recall = useCallback((id: number) => {
+    const a = client.frame?.attacks.find((q) => q.id === id && !q.home), b = client.frame?.boats.find((q) => q.id === id && !q.back);
+    if (!a && !b) return; // shu orada jang tugagan yoki kema yetib borgan
+    client.cmd({ t: 'retreat', id });
+    say(b ? 'Kema orqaga burildi, askarlar uyga qaytmoqda.' : `Qo'shin uyga qaytmoqda.${a!.to ? ` ${client.nations[a!.to].name} bilan urush hali tugamadi.` : ''}`);
+  }, [say]);
+
   // ---- Xarita
   useEffect(() => {
     const v = new MapView(client);
@@ -117,6 +125,8 @@ export function App() {
 
   useEffect(() => {
     const v = view.current!;
+    /** Oxirgi hujum bosilgan joy: ketma-ket bosganda barmoq ostida chiqib qolgan × belgisi qo'shinni qaytarib yubormasin */
+    let sent = { x: 0, y: 0, at: -9999 };
     v.onTap = (t) => {
       const s = live.current;
       if (s.phase !== 'play' || !client.opt) return;
@@ -127,6 +137,8 @@ export function App() {
       if (!s.started) { client.cmd({ t: 'start', cell: t.cell }); v.ring(t.cell, 0xffffff); return; }
       if (s.building) { client.cmd({ t: 'city', cell: t.cell }); setBuilding(false); return; }
       if (s.posting) { client.cmd({ t: 'post', cell: t.cell, share: s.share }); setPosting(false); return; }
+      const back = performance.now() - sent.at < 1500 && Math.hypot(sent.x - t.x, sent.y - t.y) < 44 * uiScale() ? 0 : v.backAt(t.x, t.y);
+      if (back) { recall(back); return; }
       // Belgi katakdan katta: uni bosish aynan noyob joyning o'zini bosish degani
       const site = siteAt(t.cell, v.cam.z);
       if (site) t.cell = site.cell;
@@ -141,6 +153,7 @@ export function App() {
       if (o && (t.right || calm(o))) { setCard({ id: o, cell: t.cell, x: t.x, y: t.y }); return; }
       if (t.right) { if (!o && client.world!.terrain[t.cell]) setCard({ id: 0, cell: t.cell, x: t.x, y: t.y }); return; }
       client.cmd({ t: 'attack', cell: t.cell, share: s.share });
+      sent = { x: t.x, y: t.y, at: performance.now() };
       if (o !== client.player && client.world!.terrain[t.cell]) v.ring(t.cell, o ? 0xff7a4d : 0xffe08a);
     };
     // ---- Strelka: chegaradan yoki yurishdagi qo'shindan tortiladi
@@ -161,6 +174,11 @@ export function App() {
       if (!sides || now - sidesAt > 1500) { sides = around(ground()); sidesAt = now; }
       return to < 0 ? -1 : strike(ground(), sides, p.from, to);
     };
+    /** Jangdagi qo'shindan o'z yerimizga tortilgan strelka uni uyga qaytaradi. Boshlanish joyining yonida qo'yib yuborilsa, hech narsa bo'lmaydi */
+    const homeward = (p: Pull) => {
+      const to = v.toCell(p.x, p.y), q = v.toScreen(p.from);
+      return p.army > 0 && to >= 0 && client.owner[to] === client.player && Math.hypot(q.x - p.x, q.y - p.y) > 34 * uiScale();
+    };
     // Strelka tortilayotganda oynalar xiralashadi, maqsad davlat esa yoritiladi
     v.onPull = (on) => {
       document.body.classList.toggle('pulling', on);
@@ -173,6 +191,7 @@ export function App() {
       if (v.hover !== over) { v.hover = over; setHover(over); }
       const army = p.army ? f.attacks.find((a) => a.id === p.army && !a.home) : undefined, troops = army ? army.troops : (client.live[client.player]?.ready ?? 0) * live.current.share;
       const stop = (text: string) => ({ cell: -1, text, tone: 0x8d8798 });
+      if (homeward(p)) return { cell: v.toCell(p.x, p.y), text: "Qo'shinni uyga qaytarish", tone: 0x8d8798 };
       if (cell < 0) return stop('Bekor qilish');
       if (troops < 10) return stop('Askar yetarli emas');
       const o = client.owner[cell], name = o ? client.nations[o].name : "bo'sh yer";
@@ -182,6 +201,7 @@ export function App() {
     v.onLoose = (p) => {
       const cell = aim(p), o = client.owner[cell];
       sides = null;
+      if (homeward(p)) { arrowUsed(); recall(p.army); return; }
       if (cell < 0) return;
       setCard(null);
       setTip(null);
@@ -198,6 +218,7 @@ export function App() {
       v.hover = o !== client.player && !s.posting ? o : 0;
       setHover(s.started ? o : 0);
       if (cell < 0 || !w || s.phase !== 'play') { setTip(null); return; }
+      if (!pick && v.backAt(x, y)) { setTip({ x, y, text: 'Askarni uyga qaytarish' }); return; }
       const site = siteAt(cell, v.cam.z);
       if (site && !s.building && !s.posting) {
         const by = client.owner[site.cell];
@@ -394,7 +415,7 @@ export function App() {
         <div className="over">
           {started && <div className="notes"><Offers client={client} />{!pause && <Letter client={client} focus={focus} />}</div>}
           <Toasts list={toasts} />
-          {started && mine?.alive && <Orders client={client} share={share} go={go} />}
+          {started && mine?.alive && <Orders client={client} share={share} go={go} recall={recall} />}
           {guide > 0 && f && !client.demo && !pause && !book && !end && (started || (spot && client.story?.intro)) && <Guide client={client} view={getView} ui={ui} share={share} building={building} start={spot?.cell ?? -1} step={guide} setStep={setGuide} onEnd={endGuide} target={pinned} />}
         </div>
         {building && <Panel className="pick"><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish uchun tugmani yana bosing.</p></Panel>}

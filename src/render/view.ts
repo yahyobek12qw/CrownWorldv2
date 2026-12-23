@@ -29,7 +29,7 @@ const cellHash = (c: number, k: number): number => {
 };
 
 interface Man { s: Sprite; x: number; y: number; tx: number; ty: number; kind: number }
-interface Squad { men: Man[]; label: BitmapText; color: number; ours: boolean; seen: number; cx: number; cy: number }
+interface Squad { men: Man[]; label: BitmapText; color: number; ours: boolean; seen: number; cx: number; cy: number; lx: number; ly: number; /** o'yinchining hali qaytarilmagan qo'shini */ out: boolean }
 interface NameTag { box: Container; letters: BitmapText[]; wide: number[]; half: number; bow: number; tb: number; tl: number; len: number; pop: BitmapText; folk: Graphics; spot: Spot | null; nx: number; ny: number; x: number; y: number; a: number; size: number; tx: number; ty: number; ta: number; ts: number; fresh: boolean; seen: number }
 interface Fx { o: Container; t: number; life: number; kind: 'ring' | 'text' | 'cross'; x: number; y: number }
 interface CityPic {
@@ -74,7 +74,9 @@ export class MapView {
   private h = 0;
   private chunks = new Map<number, Container>();
   private squads = new Map<number, Squad>();
-  private boats = new Map<number, { s: Sprite; label: BitmapText; x: number; y: number; tx: number; ty: number; seen: number }>();
+  private boats = new Map<number, { s: Sprite; label: BitmapText; x: number; y: number; tx: number; ty: number; seen: number; out: boolean }>();
+  /** Xaritadagi "qaytarish" belgilari: o'yinchi yuborgan qo'shin va kemalar soni yonida turadi */
+  private backs: { id: number; x: number; y: number }[] = [];
   private cities = new Map<number, CityPic>();
   private walkers = new Map<number, Walker>();
   private sites = new Map<number, SitePic>();
@@ -314,7 +316,7 @@ export class MapView {
         const label = this.text(0xffffff);
         this.unitLayer.addChild(s);
         this.nameLayer.addChild(label);
-        v = { s, label, x: b.x, y: b.y, tx: b.x, ty: b.y, seen: 0 };
+        v = { s, label, x: b.x, y: b.y, tx: b.x, ty: b.y, seen: 0, out: false };
         this.boats.set(b.id, v);
       }
       v.seen = this.stamp;
@@ -322,6 +324,8 @@ export class MapView {
       v.ty = b.y + 0.5;
       if (Math.abs(b.tx - b.x) > 0.5) v.s.scale.x = Math.abs(v.s.scale.x) * (b.tx < b.x ? -1 : 1);
       v.label.text = b.from === this.client.player ? short(b.troops) : '';
+      v.label.alpha = b.back ? 0.65 : 1;
+      v.out = b.from === this.client.player && !b.back;
     }
     for (const [id, v] of this.boats) if (v.seen !== this.stamp) { v.s.destroy(); v.label.destroy(); this.boats.delete(id); }
     if (this.recolor) { this.recolor = false; if (this.client.cities.length) this.setCities(); }
@@ -358,12 +362,14 @@ export class MapView {
     if (!q) {
       const label = this.text(0xffffff);
       this.nameLayer.addChild(label);
-      q = { men: [], label, color, ours: false, seen: 0, cx: 0, cy: 0 };
+      q = { men: [], label, color, ours: false, seen: 0, cx: 0, cy: 0, lx: -1, ly: 0, out: false };
       this.squads.set(a.id, q);
     }
     q.seen = this.stamp;
     q.color = color;
     q.ours = a.from === this.client.player || a.to === this.client.player;
+    q.out = a.from === this.client.player && !a.home;
+    q.label.alpha = a.home ? 0.65 : 1;
     if (!a.pts.length) return;
     const mine = a.from === this.client.player || a.to === this.client.player;
     const want = Math.max(2, Math.min(mine ? 32 : 14, Math.ceil(Math.sqrt(a.troops) / 4), a.pts.length));
@@ -772,10 +778,37 @@ export class MapView {
     this.updateFx(z, dt);
   }
 
+  /** Qo'shin va kema soni yonidagi × belgisi: bosilsa, askar uyga qaytadi */
+  private updateBacks(px: number): void {
+    const g = this.arrowLayer;
+    this.backs = [];
+    const put = (id: number, t: BitmapText) => {
+      if (!t.text) return;
+      const x = t.x + t.width / 2 + 11 * px, y = t.y, r = 3.1 * px;
+      this.backs.push({ id, x, y });
+      g.circle(x, y, 8 * px).fill(0xfff6dc).stroke({ width: 1.6 * px, color: INK });
+      g.moveTo(x - r, y - r).lineTo(x + r, y + r).moveTo(x + r, y - r).lineTo(x - r, y + r).stroke({ width: 2 * px, color: 0xb3382b, cap: 'round' });
+    };
+    for (const [id, q] of this.squads) if (q.out) put(id, q.label);
+    for (const [id, b] of this.boats) if (b.out) put(id, b.label);
+  }
+
+  /** Ekrandagi shu nuqtada qaysi qo'shin yoki kemaning × belgisi turibdi, 0: yo'q */
+  backAt(sx: number, sy: number): number {
+    const s = this.app.screen, z = this.cam.z, touch = matchMedia('(pointer: coarse)').matches;
+    let best = 0, bd = (touch ? 22 : 12) * this.unit;
+    for (const b of this.backs) {
+      const d = Math.hypot((b.x - this.cam.x) * z + s.width / 2 - sx, (b.y - this.cam.y) * z + s.height / 2 - sy);
+      if (d < bd) { bd = d; best = b.id; }
+    }
+    return best;
+  }
+
   /** Yurishlarning yo'nalishi va hozir tortilayotgan strelka */
   private updateArrows(z: number): void {
     const g = this.arrowLayer.clear(), f = this.client.frame, me = this.client.player, px = this.unit / z, p = this.pull;
     if (this.pulled !== !!p) { this.pulled = !!p; this.onPull(this.pulled); }
+    this.backs = [];
     if (this.client.demo || !f?.started) return;
     const color = this.client.shade(me);
     let i = 0;
@@ -793,7 +826,7 @@ export class MapView {
       if (ahead && long) arrow(g, a.x + 0.5, a.y + 0.5, a.tx + 0.5, a.ty + 0.5, px * 0.85, color, 0.9);
     }
     if (this.pullText) this.pullText.visible = !!p;
-    if (!p) return;
+    if (!p) { if (!this.pick) this.updateBacks(px); return; }
     // Strelka ekran chetiga taqalsa, xarita o'sha tomonga suriladi
     const s = this.app.screen, edge = 34 * this.unit, to = this.onAim(p), w = this.w, x0 = (p.from % w) + 0.5, y0 = Math.floor(p.from / w) + 0.5;
     const push = (v: number, max: number) => (v < edge ? v - edge : v > max - edge ? v - max + edge : 0) / edge;
@@ -929,7 +962,11 @@ export class MapView {
         m.s.visible = q.ours ? Z > 2.6 || i % 3 === 0 : Z > 4;
       }
       q.label.visible = q.label.text !== '';
-      q.label.position.set(q.cx, q.cy - (tiny ? 13 : 24) * px);
+      // Front siljiganda son sakramaydi: yonidagi belgini bosish oson bo'lsin
+      if (q.lx < 0) { q.lx = q.cx; q.ly = q.cy; }
+      q.lx += (q.cx - q.lx) * k;
+      q.ly += (q.cy - q.ly) * k;
+      q.label.position.set(q.lx, q.ly - (tiny ? 13 : 24) * px);
       q.label.scale.set((12.5 / LABEL) * px);
     }
     const flip2 = Math.floor(this.time * 4) % 2, near = Z > 3;
@@ -1102,7 +1139,7 @@ export class MapView {
       const p = pos(e), q = at.get(e.pointerId);
       if (!q) {
         this.onHover(this.toCell(p.x, p.y), p.x, p.y);
-        if (e.pointerType !== 'touch') el.style.cursor = this.onGrab(p.x, p.y, false) ? PULL_CURSOR : '';
+        if (e.pointerType !== 'touch') el.style.cursor = this.backAt(p.x, p.y) ? 'pointer' : this.onGrab(p.x, p.y, false) ? PULL_CURSOR : '';
         return;
       }
       if (at.size === 1) {
