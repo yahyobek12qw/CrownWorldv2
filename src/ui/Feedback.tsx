@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { track } from '../track/track';
 import { Panel, Icon } from './bits';
 
@@ -15,7 +16,8 @@ export function Feedback({ close }: { close: () => void }) {
     if (ok) draft = { mood: 0, text: '' };
     setState(ok ? 'done' : 'fail');
   };
-  return (
+  // Pauza oynasi ichida ochilsa, uning aylanadigan qismida kesilib qolardi, shuning uchun hammasidan ustga chiqadi
+  return createPortal(
     <div className="veil front" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <Panel className="modal feedback" title="Fikringiz" onClose={close}>
         {state === 'done' ? <><p>Rahmat, fikringiz yetib keldi. O'yinni shunga qarab yaxshilaymiz.</p><button className="gold" onClick={close}>Yopish</button></> : <>
@@ -27,7 +29,8 @@ export function Feedback({ close }: { close: () => void }) {
           <small>Ismingiz so'ralmaydi va saqlanmaydi.</small>
         </>}
       </Panel>
-    </div>
+    </div>,
+    document.querySelector('.ui') ?? document.body,
   );
 }
 /** Fikr oynasini ochadigan tugma */
