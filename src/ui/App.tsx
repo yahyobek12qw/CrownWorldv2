@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { MapView } from '../render/view';
+import { MapView, type Pull } from '../render/view';
 import { short, uiScale } from './scale';
 import type { SimEvent } from '../sim/sim';
 import { Client } from '../worker/client';
@@ -12,6 +12,7 @@ import { CityCard, compact, Help, HoverCard, LandCard, MiniMap, NationCard, Offe
 import { Orders, Page } from './Page';
 import { Scene } from './art';
 import { Panel } from './bits';
+import { around, arrowNew, arrowUsed, nearEdge, strike, type Around, type Ground } from './arrow';
 import { Epilogue, Letter, Prologue, StoryBook } from './Story';
 import { Guide, guideOn, keepGuide, landOf } from './Guide';
 import { Menu, VERSION } from './Menu';
@@ -36,7 +37,11 @@ function siteAt(cell: number, z: number): Site | undefined {
   return q && town && d(town.cell) < d(q.cell) ? undefined : q;
 }
 
-interface Card { city?: City; post?: number; id: number; cell: number; x: number; y: number }
+/** Tinch davlatga hujum bir bosish yoki bir strelka bilan boshlanmaydi: avval oynasi chiqadi */
+const calm = (o: number): boolean => o > 0 && (!client.nations[o].minor || client.live[o]?.lord > 0) && !client.frame?.wars.some((w) => w.foe === o);
+
+/** from: strelka tortilgan katak, hujum shu yo'ldan boshlanadi */
+interface Card { city?: City; post?: number; id: number; cell: number; x: number; y: number; from?: number }
 
 export function App() {
   useSyncExternalStore(client.subscribe, client.snapshot);
@@ -66,10 +71,10 @@ export function App() {
   const spentHints = useRef(0);
   const ruinAt = useRef(0);
 
-  const say = useCallback((text: string, bad = false) => {
+  const say = useCallback((text: string, bad = false, ms = 4200) => {
     const id = ++toastId.current;
     setToasts((t) => [...t.filter((q) => q.text !== text).slice(-2), { id, text, bad }]);
-    setTimeout(() => setToasts((t) => t.filter((q) => q.id !== id)), 4200);
+    setTimeout(() => setToasts((t) => t.filter((q) => q.id !== id)), ms);
   }, []);
 
   // ---- Xarita
@@ -81,7 +86,7 @@ export function App() {
     client.onFrame = (f) => v.apply(f);
     if (import.meta.env.DEV || location.search.includes('sinov')) (window as unknown as { view: MapView }).view = v;
     v.init(host.current!).catch((e) => { client.error = 'Xarita ochilmadi. Brauzerda WebGL yoqilganini tekshiring. ' + e; client.emit(); });
-    return () => v.destroy();
+    return () => { document.body.classList.remove('pulling'); v.destroy(); };
   }, []);
 
   useEffect(() => {
@@ -123,7 +128,7 @@ export function App() {
       // Belgi katakdan katta: uni bosish aynan noyob joyning o'zini bosish degani
       const site = siteAt(t.cell, v.cam.z);
       if (site) t.cell = site.cell;
-      const o = client.owner[t.cell], n = client.nations[o];
+      const o = client.owner[t.cell];
       if (o === client.player || (o && t.right)) {
         const w = client.world!.w, p = o === client.player && client.frame?.posts.find((q) => Math.hypot((q.cell % w) - (t.cell % w), Math.floor(q.cell / w) - Math.floor(t.cell / w)) < Math.max(3, (13 * uiScale()) / v.cam.z));
         if (p) { setCard({ post: p.id, id: o, cell: p.cell, x: t.x, y: t.y }); return; }
@@ -131,12 +136,57 @@ export function App() {
         if (near?.owner === client.player) { setCard({ city: near, id: o, cell: near.cell, x: t.x, y: t.y }); return; }
       }
       if (o === client.player) { setCard({ post: 0, id: o, cell: t.cell, x: t.x, y: t.y }); return; }
-      const war = client.frame?.wars.some((w) => w.foe === o);
-      // Tinch davlatga tasodifan urush ochilib ketmasin: avval oyna chiqadi
-      if (o && o !== client.player && (t.right || ((!n.minor || client.live[o]?.lord) && !war))) { setCard({ id: o, cell: t.cell, x: t.x, y: t.y }); return; }
+      if (o && (t.right || calm(o))) { setCard({ id: o, cell: t.cell, x: t.x, y: t.y }); return; }
       if (t.right) { if (!o && client.world!.terrain[t.cell]) setCard({ id: 0, cell: t.cell, x: t.x, y: t.y }); return; }
       client.cmd({ t: 'attack', cell: t.cell, share: s.share });
       if (o !== client.player && client.world!.terrain[t.cell]) v.ring(t.cell, o ? 0xff7a4d : 0xffe08a);
+    };
+    // ---- Strelka: chegaradan yoki yurishdagi qo'shindan tortiladi
+    const ground = (): Ground => ({ w: client.world!.w, h: client.world!.h, terrain: client.world!.terrain, owner: client.owner, me: client.player });
+    let sides: Around | null = null, sidesAt = 0;
+    v.onGrab = (x, y, hold) => {
+      const s = live.current, f = client.frame;
+      if (s.phase !== 'play' || !s.started || s.building || s.posting || !f || f.over || !client.live[client.player]?.alive) return null;
+      const U = uiScale(), w = client.world!.w, far = (cx: number, cy: number) => { const q = v.toScreen(Math.floor(cy) * w + Math.floor(cx)); return Math.hypot(q.x - x, q.y - y); };
+      const army = f.attacks.filter((a) => a.from === client.player && !a.home).map((a) => ({ a, d: Math.min(far(a.x, a.y), client.owner[a.ty * w + a.tx] === client.player ? Infinity : far(a.tx, a.ty)) })).sort((p, q) => p.d - q.d)[0];
+      if (army && army.d < 20 * U) return { army: army.a.id, from: Math.floor(army.a.y) * w + Math.floor(army.a.x) };
+      const cell = v.toCell(x, y);
+      if (cell < 0 || client.owner[cell] !== client.player) return null;
+      return hold || nearEdge(ground(), cell, (70 * U) / v.cam.z) ? { army: 0, from: cell } : null;
+    };
+    const aim = (p: Pull) => {
+      const now = performance.now(), to = v.toCell(p.x, p.y);
+      if (!sides || now - sidesAt > 1500) { sides = around(ground()); sidesAt = now; }
+      return to < 0 ? -1 : strike(ground(), sides, p.from, to);
+    };
+    // Strelka tortilayotganda oynalar xiralashadi, maqsad davlat esa yoritiladi
+    v.onPull = (on) => {
+      document.body.classList.toggle('pulling', on);
+      if (on) { setCard(null); setTip(null); }
+      v.hover = 0;
+      setHover(0);
+    };
+    v.onAim = (p) => {
+      const f = client.frame!, cell = aim(p), over = cell < 0 ? 0 : client.owner[cell];
+      if (v.hover !== over) { v.hover = over; setHover(over); }
+      const army = p.army ? f.attacks.find((a) => a.id === p.army && !a.home) : undefined, troops = army ? army.troops : (client.live[client.player]?.ready ?? 0) * live.current.share;
+      const stop = (text: string) => ({ cell: -1, text, tone: 0x8d8798 });
+      if (cell < 0) return stop('Bekor qilish');
+      if (troops < 10) return stop('Askar yetarli emas');
+      const o = client.owner[cell], name = o ? client.nations[o].name : "bo'sh yer";
+      if (calm(o)) return { cell, text: ['ally', 'vassal'].includes(client.relation(o)) ? `${name} bilan tinchlik bor` : `${name} bilan urush yo'q`, tone: 0xdf8a2b };
+      return { cell, text: `${short(troops)} askar, ${name}`, tone: 0 };
+    };
+    v.onLoose = (p) => {
+      const cell = aim(p), o = client.owner[cell];
+      sides = null;
+      if (cell < 0) return;
+      setCard(null);
+      setTip(null);
+      arrowUsed();
+      if (calm(o)) { setCard({ id: o, cell, x: p.x, y: p.y, from: p.from }); return; }
+      if (p.army) client.cmd({ t: 'steer', id: p.army, cell }); else client.cmd({ t: 'attack', cell, share: live.current.share, from: p.from });
+      v.ring(cell, o ? 0xff7a4d : 0xffe08a);
     };
     v.onHover = (cell, x, y) => {
       const s = live.current, w = client.world;
@@ -220,6 +270,14 @@ export function App() {
     view.current?.home();
   }, [started, phase]);
 
+  // ---- Strelka haqida bir martalik eslatma: ko'rsatmalar tugagach, hali ishlatmagan o'yinchiga
+  useEffect(() => {
+    if (!started || phase !== 'play' || guide || !arrowNew()) return;
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const t = setTimeout(() => say(touch ? "Qo'shinni strelka bilan boshqaring: yeringizni bosib turib, dushman tomonga torting." : "Qo'shinni strelka bilan boshqaring: chegarangizdan dushman tomonga torting.", false, 9000), 5000);
+    return () => clearTimeout(t);
+  }, [started, phase, guide, say]);
+
   // ---- Avtomatik saqlash
   useEffect(() => {
     if (phase !== 'play' || !started) return;
@@ -256,7 +314,7 @@ export function App() {
     setBook(open);
     if (open) { bookSpeed.current = client.frame?.speed ?? 1; client.speed(0); } else client.speed(bookSpeed.current);
   };
-  useEscape(() => { if (book) readBook(false); else if (card) setCard(null); else if (building || posting) setBuilding(false); else if (phase === 'play') togglePause(!pause); });
+  useEscape(() => { if (view.current?.pulling) view.current.drop(); else if (book) readBook(false); else if (card) setCard(null); else if (building || posting) setBuilding(false); else if (phase === 'play') togglePause(!pause); });
 
   const togglePause = (open: boolean) => {
     setPause(open);
@@ -336,7 +394,7 @@ export function App() {
         {building && <Panel className="pick"><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish uchun tugmani yana bosing.</p></Panel>}
         {posting && <Panel className="pick"><b>Himoya qilinadigan joyni bosing</b><p>{Math.round(share * 100)}% askar qo'riqchi bo'ladi. Chegaraga yaqin joy yaxshi. Bekor qilish uchun tugmani yana bosing.</p></Panel>}
         {started && client.world && <MiniMap client={client} view={getView} />}
-        {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} onTrade={setTrade} /> : card.post !== undefined ? <PostCard client={client} cell={card.cell} id={card.post} share={share} close={() => setCard(null)} /> : !card.id ? <LandCard client={client} cell={card.cell} share={share} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} share={share} close={() => setCard(null)} />}</div>}
+        {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} onTrade={setTrade} /> : card.post !== undefined ? <PostCard client={client} cell={card.cell} id={card.post} share={share} close={() => setCard(null)} /> : !card.id ? <LandCard client={client} cell={card.cell} share={share} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} from={card.from} share={share} close={() => setCard(null)} />}</div>}
         {started && (card && !card.city ? card.id : hover) > 0 && <HoverCard client={client} id={card && !card.city ? card.id : hover} />}
         {tip && tipAt && !card && <div className="tip" style={{ left: tipAt.x + 14, top: tipAt.y + 16 }}>{tip.text}</div>}
       </>}

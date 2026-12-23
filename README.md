@@ -25,11 +25,13 @@ npm run build    # dist/ papkasi
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
 | `src/sound/` | Ovoz: `cues` qaysi voqeada qaysi tovush, `score` musiqa tartibi, `sound` brauzerda chalish, `listen` o'yinga ulanishi, `sheet` bo'laklarning fayldagi joyi |
-| `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
+| `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. `arrow.ts` tortilgan strelka qayerga borishini topadi. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
 
 Ko'rinish qo'lyozma miniatyurasidan olingan: qog'oz, lojuvard, zarhal va qizil siyoh. Xarita hoshiyali rasm ichida, hamma sonlar yonidagi sahifada, telefonda esa pastda.
 
 Urush qoidasi: jangda ikki tomon deyarli teng askar yo'qotadi. O'yinchiga hujum qilgan raqib oldindan ogohlantiradi, yerining bir qismini (`DIFFICULTY.greed`) olgach to'xtaydi va sulh taklif qiladi.
+
+Strelka: o'z chegarasidan (telefonda yerini bosib turib) tortilsa, yangi qo'shin shu chiziq bo'ylab yoriladi (`attack` buyrug'ining `from` maydoni). Jangdagi qo'shindan tortilsa, o'sha qo'shin yangi askarsiz buriladi (`steer`). Strelka jang va yo'qotish hisobini o'zgartirmaydi, faqat front qayerdan tezroq siljishini belgilaydi.
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 

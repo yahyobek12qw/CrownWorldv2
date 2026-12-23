@@ -110,6 +110,62 @@ describe("o'yin", () => {
     expect(y.taken).toBeGreaterThan(x.taken);
   });
 
+  /** Olingan yerning markazi va strelka chizig'i atrofidagi ulushi */
+  const won = (s: Sim, x0: number) => {
+    const c = [...s.s.owner.keys()].filter((k) => s.s.owner[k] === 2 && k % s.w >= x0);
+    const y = c.reduce((q, k) => q + Math.floor(k / s.w), 0) / c.length;
+    return { n: c.length, y, deep: Math.max(...c.map((k) => k % s.w)) };
+  };
+
+  it("strelka: qo'shin tortilgan joydan chiziq bo'ylab yoriladi, bosishdan ortiq yer olmaydi", () => {
+    const go = (from?: number) => {
+      const { s, a } = duel(20000, 20000), w = s.w;
+      s.s.player = 2;
+      a.human = true;
+      s.command({ t: 'attack', cell: 185 * w + 360, share: 0.5, from });
+      run(s, 25);
+      return { s, a: s.s.attacks[0], ...won(s, 300) };
+    };
+    const w = world.w, tap = go(), high = go(115 * w + 290), low = go(185 * w + 290);
+    // Yuqoridan tortilgan strelka yuqoridan, pastdan tortilgani pastdan yoradi
+    expect(high.y).toBeLessThan(low.y - 25);
+    expect(high.deep).toBeGreaterThan(306);
+    expect(high.n).toBeLessThan(tap.n * 1.25);
+    expect(low.n).toBeLessThan(tap.n * 1.25);
+    expect(high.a.hy).toBeLessThan(150);
+  });
+
+  it("strelka: yurishdagi qo'shin yangi askarsiz buriladi, boshqa davlatga ham o'tadi", () => {
+    const { s, a } = duel(20000, 20000), w = s.w;
+    s.s.player = 2;
+    a.human = true;
+    s.command({ t: 'attack', cell: 110 * w + 360, share: 0.5, from: 110 * w + 290 });
+    run(s, 10);
+    const q = s.s.attacks[0], home = a.ready, army = q.troops;
+    s.command({ t: 'steer', id: q.id, cell: 190 * w + 330 });
+    expect(s.s.attacks.length).toBe(1);
+    expect(q.troops).toBe(army);
+    expect(a.ready).toBe(home);
+    expect([q.tx, q.ty]).toEqual([330, 190]);
+    // O'z yeriga va suvga burib bo'lmaydi, qo'shin joyida qoladi
+    s.command({ t: 'steer', id: q.id, cell: 150 * w + 250 });
+    expect(s.events.some((e) => e.k === 'note' && e.code === 'own')).toBe(true);
+    expect([q.tx, q.ty]).toEqual([330, 190]);
+    // Egasiz yerga burilsa, o'sha askarning o'zi o'tadi
+    s.command({ t: 'steer', id: q.id, cell: 90 * w + 250 });
+    expect(s.s.attacks.length).toBe(1);
+    expect(s.s.attacks[0].to).toBe(0);
+    expect(s.s.attacks[0].troops).toBeCloseTo(army);
+    expect(a.ready).toBeCloseTo(home);
+    const before = a.cells;
+    run(s, 10);
+    expect(a.cells).toBeGreaterThan(before);
+    // Saqlov: strelka ham birga saqlanadi
+    const c = new Sim(s.world, opt, structuredClone(s.s));
+    run(s, 5); run(c, 5);
+    expect(Buffer.compare(s.s.owner, c.s.owner)).toBe(0);
+  });
+
   it('shahar oltin evaziga quriladi, narxi oshadi, yaqin joyga qurilmaydi', () => {
     const { s, a } = duel(1000, 1000);
     a.gold = 1000;

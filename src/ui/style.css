@@ -19,6 +19,8 @@ svg { display: block; flex: none; }
 .at-menu .map { inset: calc(45px * var(--ui)) calc(557px * var(--ui)) calc(45px * var(--ui)) calc(45px * var(--ui)); }
 .map canvas { position: absolute; inset: 0; display: block; }
 .aim .map { cursor: crosshair; }
+/* Strelka tortilayotganda xarita ustidagi oynalar yo'lni to'smaydi */
+.over, .mini, .cardbox { transition: opacity .15s; } .pulling :is(.over, .mini, .cardbox) { opacity: .18; }
 .ui { position: absolute; inset: 0; zoom: var(--ui, 1); pointer-events: none; } .ui > * { pointer-events: auto; }
 
 /* Oyna va tugmalar */

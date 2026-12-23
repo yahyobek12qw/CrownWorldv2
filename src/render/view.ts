@@ -38,6 +38,14 @@ interface CityPic {
 interface SitePic { medal: Sprite; land: Sprite; name: BitmapText; gain: BitmapText; q: Site; x: number; y: number }
 interface Walker { s: Sprite; x: number; y: number; tx: number; ty: number; seen: number; sea: boolean; owner: number }
 export interface TapInfo { cell: number; x: number; y: number; right: boolean }
+/** Tortilayotgan strelka. army: burilayotgan qo'shin (0: yangi qo'shin), from: boshlanish katagi, x va y: barmoq ekranda */
+export interface Pull { army: number; from: number; x: number; y: number }
+/** Strelka hozir qo'yib yuborilsa nima bo'ladi. cell < 0: hech narsa */
+export interface PullAim { cell: number; text: string; tone: number }
+/** Strelka tortsa bo'ladigan joyda sichqoncha ko'rinishi */
+const PULL_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><path d="M4 24 17 11M9.5 6.5 22 6l-.5 12.5z" fill="#fff6dc" stroke="#1d2350" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M4 24 17 11M9.5 6.5 22 6l-.5 12.5z" fill="#fff6dc" stroke="#fff6dc" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>')}") 6 22, crosshair`;
+/** Barmoq shuncha vaqt qimirlamay tursa, surish xaritani emas, strelkani tortadi */
+const HOLD = 220;
 
 export class MapView {
   readonly app = new Application();
@@ -50,6 +58,7 @@ export class MapView {
   private townLayer = new Container();
   private cityLayer = new Container();
   private siteLayer = new Container();
+  private arrowLayer = new Graphics();
   private unitLayer = new Container();
   private nameLayer = new Container();
   private cityText = new Container();
@@ -109,6 +118,20 @@ export class MapView {
   private keys = new Set<string>();
   onTap: (t: TapInfo) => void = () => {};
   onHover: (cell: number, x: number, y: number) => void = () => {};
+  /** Shu nuqtadan strelka tortsa bo'ladimi. hold: joyida bosib turilgan, ya'ni surish emasligi aniq */
+  onGrab: (x: number, y: number, hold: boolean) => { army: number; from: number } | null = () => null;
+  onAim: (p: Pull) => PullAim = () => ({ cell: -1, text: '', tone: 0 });
+  onLoose: (p: Pull) => void = () => {};
+  /** Strelka tortila boshladi yoki tugadi (qo'yib yuborildi, bekor bo'ldi) */
+  onPull: (on: boolean) => void = () => {};
+  private pulled = false;
+  private pull: Pull | null = null;
+  /** Bosilgan joydan tortilishi mumkin bo'lgan strelka: surish boshlanguncha kutib turadi */
+  private grab: { army: number; from: number } | null = null;
+  private pullText: BitmapText | null = null;
+  get pulling(): boolean { return !!this.pull; }
+  /** Strelka bekor qilinadi, buyruq ketmaydi */
+  drop(): void { this.pull = this.grab = null; }
   ready = false;
   /** Oyna kattaligi: 1 = 1280 x 720 */
   unit = 1;
@@ -131,7 +154,7 @@ export class MapView {
     frame.observe(host);
     this.off.push(() => frame.disconnect());
     this.art = new Art();
-    this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.seaLayer, this.walkLayer, this.siteLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.markLayer, this.fxLayer);
+    this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.seaLayer, this.walkLayer, this.siteLayer, this.cityLayer, this.arrowLayer, this.unitLayer, this.nameLayer, this.cityText, this.markLayer, this.fxLayer);
     this.app.stage.addChild(this.root);
     this.app.stage.eventMode = 'none';
     this.controls(this.app.canvas);
@@ -202,6 +225,9 @@ export class MapView {
     this.fx = [];
     this.marks = [];
     this.crown = null;
+    this.drop();
+    this.pullText = null;
+    this.arrowLayer.clear();
     this.roadLayer.clear();
     this.seaLayer.clear();
     this.hover = 0;
@@ -737,7 +763,51 @@ export class MapView {
     this.updateCities(z);
     this.updateUnits(z, dt);
     this.updateNames(z, dt);
+    this.updateArrows(z);
     this.updateFx(z, dt);
+  }
+
+  /** Yurishlarning yo'nalishi va hozir tortilayotgan strelka */
+  private updateArrows(z: number): void {
+    const g = this.arrowLayer.clear(), f = this.client.frame, me = this.client.player, px = this.unit / z, p = this.pull;
+    if (this.pulled !== !!p) { this.pulled = !!p; this.onPull(this.pulled); }
+    if (this.client.demo || !f?.started) return;
+    const color = this.client.shade(me);
+    let i = 0;
+    for (const a of f.attacks) {
+      if (a.home) continue;
+      // Burilayotgan qo'shin strelka tortilguncha ham siljiydi
+      if (p?.army === a.id) p.from = Math.floor(a.y) * this.w + Math.floor(a.x);
+      const mine = a.from === me;
+      if (!mine && !(a.to === me && a.troops > 20)) continue;
+      const m = this.marks[i++];
+      if (!mine) continue;
+      // Yaqin nishonga strelka sig'maydi, o'rnida doira turadi. Nishon olib bo'lingach, ikkisi ham kerak emas
+      const ahead = this.client.owner[a.ty * this.w + a.tx] !== me && p?.army !== a.id, long = Math.hypot(a.tx - a.x, a.ty - a.y) > 30 * px;
+      if (m) m.visible = ahead && !long;
+      if (ahead && long) arrow(g, a.x + 0.5, a.y + 0.5, a.tx + 0.5, a.ty + 0.5, px * 0.85, color, 0.9);
+    }
+    if (this.pullText) this.pullText.visible = !!p;
+    if (!p) return;
+    // Strelka ekran chetiga taqalsa, xarita o'sha tomonga suriladi
+    const s = this.app.screen, edge = 34 * this.unit, to = this.onAim(p), w = this.w, x0 = (p.from % w) + 0.5, y0 = Math.floor(p.from / w) + 0.5;
+    const push = (v: number, max: number) => (v < edge ? v - edge : v > max - edge ? v - max + edge : 0) / edge;
+    if (Math.hypot((x0 - this.cam.x) * z + s.width / 2 - p.x, (y0 - this.cam.y) * z + s.height / 2 - p.y) > 60 * this.unit) {
+      this.goal.x += (push(p.x, s.width) * 7) / z;
+      this.goal.y += (push(p.y, s.height) * 7) / z;
+    }
+    const fx = (p.x - s.width / 2) / z + this.cam.x, fy = (p.y - s.height / 2) / z + this.cam.y, ok = to.cell >= 0;
+    const x1 = ok ? (to.cell % w) + 0.5 : fx, y1 = ok ? Math.floor(to.cell / w) + 0.5 : fy;
+    g.circle(x0, y0, 7 * px).stroke({ width: 5 * px, color: INK, alpha: 0.85 }).circle(x0, y0, 7 * px).stroke({ width: 2.4 * px, color: 0xfff6dc });
+    arrow(g, x0, y0, x1, y1, px * 1.15, to.tone || color, ok ? 1 : 0.6);
+    this.pullText ??= this.markLayer.addChild(this.text(0xffffff));
+    const t = this.pullText;
+    if (t.text !== to.text) t.text = to.text;
+    t.visible = true;
+    t.scale.set((13.5 / LABEL) * px);
+    // Yozuv barmoq ostida qolmasin va ekrandan chiqib ketmasin
+    const half = t.width / 2, up = p.y > 90 * this.unit ? -1 : 1, x = Math.max(this.cam.x - s.width / 2 / z + half + 6 * px, Math.min(this.cam.x + s.width / 2 / z - half - 6 * px, fx));
+    t.position.set(x, fy + up * 44 * px);
   }
 
   private updateCities(z: number): void {
@@ -986,7 +1056,7 @@ export class MapView {
       this.off.push(() => t.removeEventListener(k, f as EventListener));
     };
     const at = new Map<number, { x: number; y: number }>();
-    let moved = 0, downAt = 0, pinch = 0;
+    let moved = 0, downAt = 0, pinch = 0, hold = 0;
     const pos = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     // Telefonda brauzer bosishdan keyin yana "click" yuboradi: u endi ochilgan oynadagi tugmaga tushib qolmasin
     on(el, 'touchend', (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
@@ -994,15 +1064,37 @@ export class MapView {
     on(el, 'pointerdown', (e: PointerEvent) => {
       el.setPointerCapture(e.pointerId);
       at.set(e.pointerId, pos(e));
-      if (at.size === 1) { moved = 0; downAt = performance.now(); } else { moved = 99; pinch = 0; }
+      clearTimeout(hold);
+      this.drop();
+      if (at.size === 1) {
+        moved = 0;
+        downAt = performance.now();
+        const p = pos(e), touch = e.pointerType === 'touch';
+        if (e.button === 0) {
+          // Sichqoncha bilan chegaradan darrov tortiladi. Barmoq bilan surish xaritaniki, shuning uchun avval bosib turiladi
+          if (!touch) this.grab = this.onGrab(p.x, p.y, false);
+          hold = window.setTimeout(() => {
+            if (at.size !== 1 || moved > 6 || this.pull) return;
+            this.grab = this.onGrab(p.x, p.y, true);
+            if (!this.grab) return;
+            if (touch) navigator.vibrate?.(15);
+            this.pull = { ...this.grab, x: p.x, y: p.y };
+          }, HOLD);
+        }
+      } else { moved = 99; pinch = 0; }
       (document.activeElement as HTMLElement | null)?.blur?.();
     });
     on(el, 'pointermove', (e: PointerEvent) => {
       const p = pos(e), q = at.get(e.pointerId);
-      if (!q) { this.onHover(this.toCell(p.x, p.y), p.x, p.y); return; }
+      if (!q) {
+        this.onHover(this.toCell(p.x, p.y), p.x, p.y);
+        if (e.pointerType !== 'touch') el.style.cursor = this.onGrab(p.x, p.y, false) ? PULL_CURSOR : '';
+        return;
+      }
       if (at.size === 1) {
         moved += Math.abs(p.x - q.x) + Math.abs(p.y - q.y);
-        if (moved > 6) {
+        if (moved > 6 && this.grab) this.pull = { ...(this.pull ?? this.grab), x: p.x, y: p.y };
+        else if (moved > 6) {
           this.goal.x -= (p.x - q.x) / this.cam.z;
           this.goal.y -= (p.y - q.y) / this.cam.z;
           this.cam.x -= (p.x - q.x) / this.cam.z;
@@ -1019,10 +1111,14 @@ export class MapView {
     on(el, 'pointerup', (e: PointerEvent) => {
       const p = pos(e), solo = at.size === 1 && at.has(e.pointerId);
       at.delete(e.pointerId);
+      clearTimeout(hold);
+      const pull = this.pull;
+      this.drop();
+      if (solo && pull && moved > 6) { this.onLoose({ ...pull, x: p.x, y: p.y }); return; }
       const long = performance.now() - downAt > 450; // barmoqni bosib turish = o'ng tugma
       if (solo && moved <= 6) { const cell = this.toCell(p.x, p.y); if (cell >= 0) this.onTap({ cell, x: p.x, y: p.y, right: e.button === 2 || (e.pointerType === 'touch' && long) }); }
     });
-    on(el, 'pointercancel', (e: PointerEvent) => { at.delete(e.pointerId); });
+    on(el, 'pointercancel', (e: PointerEvent) => { at.delete(e.pointerId); clearTimeout(hold); this.drop(); });
     on(el, 'pointerleave', () => this.onHover(-1, 0, 0));
     on(el, 'wheel', (e: WheelEvent) => {
       e.preventDefault();
@@ -1037,6 +1133,29 @@ export class MapView {
 
 /** Shahar gardishi: davlat rangining to'q ko'rinishi */
 const dark = (c: number): number => ((((c >> 16) & 255) * 0.42) << 16) | ((((c >> 8) & 255) * 0.42) << 8) | ((c & 255) * 0.42);
+
+/** Uchi keng, dumi ingichka egik strelka. px: bitta ekran pikseli katakda */
+function arrow(g: Graphics, x0: number, y0: number, x1: number, y1: number, px: number, color: number, alpha: number): void {
+  const L = Math.hypot(x1 - x0, y1 - y0);
+  if (L < 9 * px) return;
+  // Egilish doim yuqoriga: strelka qaysi tomonga tortilsa ham bir xil ko'rinadi
+  const side = x1 >= x0 ? 1 : -1, cx = (x0 + x1) / 2 + ((y1 - y0) * 0.12 * side), cy = (y0 + y1) / 2 - ((x1 - x0) * 0.12 * side);
+  const head = Math.min(19 * px, L * 0.55), wide = head * 0.56, stop = 1 - (head * 0.82) / L, left: number[] = [], right: number[] = [];
+  const at = (t: number) => {
+    const u = 1 - t, dx = 2 * u * (cx - x0) + 2 * t * (x1 - cx), dy = 2 * u * (cy - y0) + 2 * t * (y1 - cy), d = Math.hypot(dx, dy) || 1;
+    return { x: u * u * x0 + 2 * u * t * cx + t * t * x1, y: u * u * y0 + 2 * u * t * cy + t * t * y1, nx: -dy / d, ny: dx / d };
+  };
+  for (let i = 0; i <= 14; i++) {
+    const t = (i / 14) * stop, p = at(t), half = Math.min(wide * 0.5, (1.2 + 3.8 * (i / 14)) * px);
+    left.push(p.x + p.nx * half, p.y + p.ny * half);
+    right.unshift(p.x - p.nx * half, p.y - p.ny * half);
+  }
+  const b = at(Math.max(0, 1 - head / L));
+  const shape = [...left, b.x + b.nx * wide, b.y + b.ny * wide, x1, y1, b.x - b.nx * wide, b.y - b.ny * wide, ...right];
+  g.poly(shape).stroke({ width: 5.5 * px, color: INK, alpha: 0.85 * alpha, join: 'round' });
+  g.poly(shape).stroke({ width: 2.6 * px, color: 0xfff6dc, alpha, join: 'round' });
+  g.poly(shape).fill({ color, alpha });
+}
 
 const points = (p: number[]): { x: number; y: number }[] => Array.from({ length: p.length / 2 }, (_, i) => ({ x: p[i * 2], y: p[i * 2 + 1] }));
 

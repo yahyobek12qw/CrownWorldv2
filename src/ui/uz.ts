@@ -62,6 +62,7 @@ export const ASK_BLOCK = {
 export const HELP: [string, string][] = [
   ['Maqsad', "Quruqlikning 60% ini egallagan davlat g'olib bo'ladi. Sizga bo'ysungan davlatlar yeri ham hisobga kiradi."],
   ['Hujum', "Bo'sh yer yoki dushman yerini bosing. Askar chegara bo'ylab siljib, katak-katak oladi."],
+  ['Strelka', "Chegarangizdan dushman yoki bo'sh yer tomonga torting (telefonda yeringizni bosib turib torting): askar strelka bo'ylab yorib boradi. Jangdagi qo'shindan yoki uning strelkasi uchidan tortsangiz, o'sha qo'shin yangi tomonga buriladi. O'z yeringizga qaytarib qo'yib yuborsangiz, bekor bo'ladi."],
   ['Askar ulushi', "Sahifadagi qizil chiziqda tayyor askarning necha foizi ketishini tanlang (yoki 1–9, 0 tugmalari)."],
   ['Noyob joylar', "Xaritadagi dumaloq belgilar: oltin koni, qadimiy shahar va boshqalar. Shu joy yeringiz ichida tursa, foydasi doim sizniki, hech narsa qurish kerak emas. Qo'ldan ketsa, foydasi ham ketadi. Raqiblar ham ular uchun kurashadi."],
   ['Shahar', "\"Shahar\" tugmasini, keyin o'z yeringizni bosing. Shahar aholi sig'imi va oltin beradi. Shaharni bossangiz, bozor, port, devor qurish oynasi ochiladi."],
@@ -77,6 +78,6 @@ export const HELP: [string, string][] = [
   ['Qamal', "Shahar devori yiqilguncha olinmaydi. Kichik shahar bosib olinsa, xarobaga aylanadi: uni tiklash mumkin."],
   ["Bo'ysundirish", "Kuchsiz davlatdan bo'ysunishni talab qiling: yerini olmasdan oltin va askar olasiz. Uning yeri g'alabaga ham hisoblanadi."],
   ['Yer turi', "O'rmon, botqoq, tog' va daryodan o'tish qimmatroq. Shahar atrofi kuchli himoyalangan."],
-  ['Xarita', "Sudrab suring, g'ildirak bilan yaqinlashtiring. WASD ham ishlaydi. H tugmasi yeringizni ko'rsatadi. Bo'sh joy tugmasi: pauza, M: ovozni o'chirish."],
+  ['Xarita', "Sudrab suring, g'ildirak bilan yaqinlashtiring. O'z chegarangiz yonida o'ng tugma bilan suring, chap tugma strelka tortadi. WASD ham ishlaydi. H tugmasi yeringizni ko'rsatadi. Bo'sh joy tugmasi: pauza, M: ovozni o'chirish."],
 ];
 export const clock = (s: number): string => { const t = Math.max(0, s); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
