@@ -55,6 +55,9 @@ export interface Attack {
   front: Heap;
   tx: number; // o'yinchi bosgan nuqta: front shu tomonga tezroq siljiydi
   ty: number;
+  /** strelkaning boshlanish nuqtasi: berilgan bo'lsa, front shu yerdan (tx, ty) gacha bo'lgan chiziq bo'ylab yoriladi */
+  fx?: number;
+  fy?: number;
   /** hujumning eng qizigan joyi: askarlar shu yerda to'planib ko'rinadi */
   hx: number;
   hy: number;
@@ -176,7 +179,10 @@ export interface SimState {
 
 export type Command =
   | { t: 'start'; cell: number }
-  | { t: 'attack'; cell: number; share: number }
+  /** from: strelka shu katakdan tortilgan, qo'shin shu yo'ldan yuradi */
+  | { t: 'attack'; cell: number; share: number; from?: number }
+  /** Yurishdagi qo'shinni yangi askar qo'shmasdan boshqa tomonga burish */
+  | { t: 'steer'; id: number; cell: number }
   | { t: 'retreat'; id: number }
   | { t: 'post'; cell: number; share: number }
   | { t: 'unpost'; id: number }
@@ -344,7 +350,12 @@ export class Sim {
     if (!me.alive) return;
     switch (c.t) {
       case 'attack': {
-        const err = this.order(me, c.cell, Math.floor(me.ready * Math.min(1, Math.max(0, c.share))));
+        const err = this.order(me, c.cell, Math.floor(me.ready * Math.min(1, Math.max(0, c.share))), c.from);
+        if (err) this.note(err);
+        break;
+      }
+      case 'steer': {
+        const err = this.steer(me, c.id, c.cell);
         if (err) this.note(err);
         break;
       }
@@ -462,7 +473,7 @@ export class Sim {
   }
 
   /** Bitta bosish: quruqlikdan yoki, chegara bo'lmasa, dengizdan hujum. */
-  order(n: Nation, cell: number, troops: number): NoteCode | null {
+  order(n: Nation, cell: number, troops: number, from = -1): NoteCode | null {
     const s = this.s;
     if (!this.terrain[cell]) return 'sea';
     const to = s.owner[cell];
@@ -473,10 +484,26 @@ export class Sim {
     const reach = same && to ? true : this.touches(n, cell, to);
     if (reach || (to && this.scanFront(n.id, to, null) > 0)) {
       n.ready -= troops;
-      this.attack(n.id, to, troops, cell);
+      this.attack(n.id, to, troops, cell, from);
       return null;
     }
     return this.sail(n, cell, troops);
+  }
+
+  /** Yurishdagi qo'shin turgan joyidan yangi nuqtaga buriladi. Nuqta boshqa davlatda bo'lsa, shu qo'shinning o'zi o'sha yerga o'tadi. */
+  steer(n: Nation, id: number, cell: number): NoteCode | null {
+    const s = this.s, a = s.attacks.find((q) => q.id === id && q.from === n.id && !q.home);
+    if (!a) return null; // strelka tortilguncha jang tugab qolgan
+    if (!this.terrain[cell]) return 'sea';
+    const to = s.owner[cell], tail = Math.round(a.hy) * this.w + Math.round(a.hx);
+    if (to === n.id) return 'own';
+    if (to === a.to && (to || this.touches(n, cell, 0))) { this.point(a, cell, tail); return null; }
+    n.ready += a.troops;
+    const err = this.order(n, cell, a.troops, tail);
+    if (err) { n.ready -= a.troops; return err; }
+    s.attacks = s.attacks.filter((q) => q !== a);
+    this.inFront.delete(a.id);
+    return null;
   }
 
   /** Dengiz orqali hujum */
@@ -557,7 +584,7 @@ export class Sim {
 
   // ---------- Hujum ----------
 
-  attack(from: number, to: number, troops: number, cell: number): Attack {
+  attack(from: number, to: number, troops: number, cell: number, tail = -1): Attack {
     const s = this.s;
     if (to) this.declare(from, to);
     let a = s.attacks.find((q) => q.from === from && q.to === to && !q.home);
@@ -566,6 +593,8 @@ export class Sim {
       a.sent += troops;
       a.tx = cell % this.w;
       a.ty = (cell / this.w) | 0;
+      delete a.fx;
+      delete a.fy;
     } else {
       a = {
         id: s.nextId++, from, to, troops, sent: troops, killed: 0, lost: 0, taken: 0, front: newHeap(),
@@ -575,9 +604,32 @@ export class Sim {
       this.inFront.set(a.id, new Set());
       if (to === s.player) this.events.push({ k: 'attacked', by: from });
     }
+    if (tail >= 0) { this.point(a, cell, tail); return a; }
     this.scanFront(from, to, a);
     if (a.hx < 0) { this.head(a); this.inFront.get(a.id)!.clear(); a.front = newHeap(); this.scanFront(from, to, a); }
     return a;
+  }
+
+  /** Strelka: front tail dan cell gacha chiziq bo'ylab yangidan tuziladi, qo'shin shu chiziq chegarani kesgan joyda to'planadi */
+  private point(a: Attack, cell: number, tail: number): void {
+    const { w } = this;
+    a.tx = cell % w; a.ty = (cell / w) | 0;
+    a.fx = tail % w; a.fy = (tail / w) | 0;
+    this.inFront.get(a.id)!.clear();
+    a.front = newHeap();
+    this.scanFront(a.from, a.to, a);
+    let bd = 1e12;
+    a.hx = a.tx; a.hy = a.ty;
+    for (const c of a.front.v) {
+      const x = c % w, y = (c / w) | 0, d = this.aside(a, x, y) * 4 + Math.hypot(x - a.fx, y - a.fy);
+      if (d < bd) { bd = d; a.hx = x; a.hy = y; }
+    }
+  }
+
+  /** Nuqta strelka chizig'idan qancha chetda */
+  private aside(a: Attack, x: number, y: number): number {
+    const fx = a.fx!, fy = a.fy!, vx = a.tx - fx, vy = a.ty - fy, k = Math.max(0, Math.min(1, ((x - fx) * vx + (y - fy) * vy) / (vx * vx + vy * vy || 1)));
+    return Math.hypot(x - fx - vx * k, y - fy - vy * k);
   }
 
   /** Hujum boshi: bosilgan nuqtaga eng yaqin front katagi */
@@ -622,7 +674,12 @@ export class Sim {
     // Masofa hujum boshidan hisoblanadi, shuning uchun uzoqdagi nuqtaga ham tor yo'lak ochiladi
     const lead = a.to && a.hx >= 0 ? Math.hypot(a.hx - a.tx, a.hy - a.ty) : 0;
     const far = Math.max(0, Math.sqrt(dx * dx + dy * dy) - lead);
-    const bias = a.to ? 0.5 + Math.min(4, far / 20) : 0.55 + Math.min(1.8, far / 50);
+    let bias = a.to ? 0.5 + Math.min(4, far / 20) : 0.55 + Math.min(1.8, far / 50);
+    // Strelka: chiziq bo'ylab yo'lak tez ochiladi, qo'shin qancha katta bo'lsa, yo'lak shuncha keng
+    if (a.fx !== undefined) {
+      const off = Math.max(0, this.aside(a, x, y) - Math.min(WAR.lane[1], WAR.lane[0] + Math.sqrt(a.troops) / 12));
+      bias = a.to ? 0.5 + Math.min(4, off / 6) : 0.55 + Math.min(2.6, off / 10);
+    }
     const base = a.to ? WAR.enemyDelay * this.pressure(a) : WAR.emptyDelay;
     // Uch tomoni o'ralgan katak tez tushadi: front tekis siljiydi
     const g = a.to ? this.guard(c, a.to) : null;
@@ -778,7 +835,7 @@ export class Sim {
     }
     a.taken++;
     const cx = c % this.w, cy = (c / this.w) | 0;
-    const pull = (cx - a.tx) ** 2 + (cy - a.ty) ** 2 < (a.hx - a.tx) ** 2 + (a.hy - a.ty) ** 2 ? 0.4 : 0.01;
+    const pull = (cx - a.tx) ** 2 + (cy - a.ty) ** 2 < (a.hx - a.tx) ** 2 + (a.hy - a.ty) ** 2 && (a.fx === undefined || this.aside(a, cx, cy) < WAR.lane[1]) ? 0.4 : 0.01;
     a.hx += (cx - a.hx) * pull;
     a.hy += (cy - a.hy) * pull;
     if (a.to && !a.river && this.terrain[c] === T.RIVER) {

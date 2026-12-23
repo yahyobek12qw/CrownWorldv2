@@ -110,6 +110,62 @@ describe("o'yin", () => {
     expect(y.taken).toBeGreaterThan(x.taken);
   });
 
+  /** Olingan yerning markazi va strelka chizig'i atrofidagi ulushi */
+  const won = (s: Sim, x0: number) => {
+    const c = [...s.s.owner.keys()].filter((k) => s.s.owner[k] === 2 && k % s.w >= x0);
+    const y = c.reduce((q, k) => q + Math.floor(k / s.w), 0) / c.length;
+    return { n: c.length, y, deep: Math.max(...c.map((k) => k % s.w)) };
+  };
+
+  it("strelka: qo'shin tortilgan joydan chiziq bo'ylab yoriladi, bosishdan ortiq yer olmaydi", () => {
+    const go = (from?: number) => {
+      const { s, a } = duel(20000, 20000), w = s.w;
+      s.s.player = 2;
+      a.human = true;
+      s.command({ t: 'attack', cell: 185 * w + 360, share: 0.5, from });
+      run(s, 25);
+      return { s, a: s.s.attacks[0], ...won(s, 300) };
+    };
+    const w = world.w, tap = go(), high = go(115 * w + 290), low = go(185 * w + 290);
+    // Yuqoridan tortilgan strelka yuqoridan, pastdan tortilgani pastdan yoradi
+    expect(high.y).toBeLessThan(low.y - 25);
+    expect(high.deep).toBeGreaterThan(306);
+    expect(high.n).toBeLessThan(tap.n * 1.25);
+    expect(low.n).toBeLessThan(tap.n * 1.25);
+    expect(high.a.hy).toBeLessThan(150);
+  });
+
+  it("strelka: yurishdagi qo'shin yangi askarsiz buriladi, boshqa davlatga ham o'tadi", () => {
+    const { s, a } = duel(20000, 20000), w = s.w;
+    s.s.player = 2;
+    a.human = true;
+    s.command({ t: 'attack', cell: 110 * w + 360, share: 0.5, from: 110 * w + 290 });
+    run(s, 10);
+    const q = s.s.attacks[0], home = a.ready, army = q.troops;
+    s.command({ t: 'steer', id: q.id, cell: 190 * w + 330 });
+    expect(s.s.attacks.length).toBe(1);
+    expect(q.troops).toBe(army);
+    expect(a.ready).toBe(home);
+    expect([q.tx, q.ty]).toEqual([330, 190]);
+    // O'z yeriga va suvga burib bo'lmaydi, qo'shin joyida qoladi
+    s.command({ t: 'steer', id: q.id, cell: 150 * w + 250 });
+    expect(s.events.some((e) => e.k === 'note' && e.code === 'own')).toBe(true);
+    expect([q.tx, q.ty]).toEqual([330, 190]);
+    // Egasiz yerga burilsa, o'sha askarning o'zi o'tadi
+    s.command({ t: 'steer', id: q.id, cell: 90 * w + 250 });
+    expect(s.s.attacks.length).toBe(1);
+    expect(s.s.attacks[0].to).toBe(0);
+    expect(s.s.attacks[0].troops).toBeCloseTo(army);
+    expect(a.ready).toBeCloseTo(home);
+    const before = a.cells;
+    run(s, 10);
+    expect(a.cells).toBeGreaterThan(before);
+    // Saqlov: strelka ham birga saqlanadi
+    const c = new Sim(s.world, opt, structuredClone(s.s));
+    run(s, 5); run(c, 5);
+    expect(Buffer.compare(s.s.owner, c.s.owner)).toBe(0);
+  });
+
   it('shahar oltin evaziga quriladi, narxi oshadi, yaqin joyga qurilmaydi', () => {
     const { s, a } = duel(1000, 1000);
     a.gold = 1000;
@@ -120,6 +176,50 @@ describe("o'yin", () => {
     a.gold = 5000;
     expect(s.found(a, at + 5)).toBe('cityNear');
     expect(s.found(a, 150 * s.w + 350)).toBe('cityLand');
+  });
+
+  it("yuborilgan qo'shin qaytariladi: front to'xtaydi, qolgan askarning hammasi uyga keladi", () => {
+    const { s, a } = duel(20000, 20000), w = s.w;
+    s.s.player = 2;
+    a.human = true;
+    s.command({ t: 'attack', cell: 150 * w + 360, share: 0.5 });
+    run(s, 8);
+    const q = s.s.attacks[0], cells = a.cells, ready = a.ready;
+    expect(cells).toBeGreaterThan(10000);
+    s.command({ t: 'retreat', id: q.id });
+    const left = q.troops;
+    run(s, 3);
+    // Hali yo'lda: yangi yer olinmaydi, askar yo'qotilmaydi, ikkinchi buyruq vaqtni cho'zmaydi
+    s.command({ t: 'retreat', id: q.id });
+    expect(q.troops).toBe(left);
+    expect(a.cells).toBe(cells);
+    expect(a.ready).toBeLessThan(ready + left * 0.9);
+    run(s, 2);
+    expect(s.s.attacks.length).toBe(0);
+    expect(a.ready).toBeGreaterThanOrEqual(ready + left * 0.99);
+    expect(a.cells).toBe(cells);
+  });
+
+  it("dengizdagi kema qaytariladi: qirg'oqqa tushmaydi, urush ham boshlanmaydi", () => {
+    const { s, a } = duel(5000, 5000), w = s.w;
+    s.s.player = 2;
+    a.human = true;
+    // Ikki davlat orasida 40 katak kenglikda dengiz
+    for (let y = 0; y < s.h; y++) for (let x = 280; x < 320; x++) { const c = y * w + x; s.terrain[c] = 0; s.world.sea[c] = 1; s.s.owner[c] = 0; }
+    s.census();
+    s.command({ t: 'fleet', cell: 150 * w + 330, share: 0.4 });
+    const b = s.s.boats[0], troops = b.troops, ready = a.ready;
+    expect(troops).toBeGreaterThan(1900);
+    run(s, 4);
+    s.command({ t: 'retreat', id: b.id });
+    expect(b.back).toBe(true);
+    run(s, 2);
+    expect(s.s.boats.length).toBe(1);
+    run(s, 4);
+    expect(s.s.boats.length).toBe(0);
+    expect(a.ready).toBeGreaterThanOrEqual(ready + troops * 0.99);
+    expect(s.s.attacks.length).toBe(0);
+    expect(s.warOf(2, 3)).toBeUndefined();
   });
 
   it("orolga askar kemada boradi va qirg'oqqa tushadi", () => {

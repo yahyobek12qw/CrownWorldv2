@@ -124,7 +124,7 @@ export function Offers({ client }: { client: Client }) {
 }
 const REFUSED: Record<OfferKind, string> = { peace: 'Sulh rad etildi', pact: 'Shartnoma rad etildi', submit: "Bo'ysunish rad etildi", demand: "Bo'ysunishdan bosh tortdi" };
 
-export function NationCard({ client, id, cell, share, close }: { client: Client; id: number; cell: number; share: number; close: () => void }) {
+export function NationCard({ client, id, cell, from, share, close }: { client: Client; id: number; cell: number; from?: number; share: number; close: () => void }) {
   const [more, setMore] = useState<OfferKind | ''>('');
   useEffect(() => { client.look(id, cell, -1); return () => client.look(0, -1, -1); }, [client, id, cell]);
   const n = client.live[id], info = client.nations[id], f = client.frame, me = client.live[client.player];
@@ -165,7 +165,7 @@ export function NationCard({ client, id, cell, share, close }: { client: Client;
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}
         {!vassal && <button className="act danger" onClick={act(() => client.cmd({ t: 'break', to: id }))}><Icon n="sword" size={18} /><b>Mustaqillik e'lon qilish</b><small>Urush</small></button>}
       </> : <>
-        <button className="act danger" disabled={!!noWar} onClick={act(() => client.cmd({ t: 'attack', cell, share }))} title={noWar ? '' : odds > 1.6 ? 'Ustunlik bizda' : odds > 0.9 ? 'Kuchlar teng' : 'Xavfli: dushman kuchliroq'}>
+        <button className="act danger" disabled={!!noWar} onClick={act(() => client.cmd({ t: 'attack', cell, share, from }))} title={noWar ? '' : odds > 1.6 ? 'Ustunlik bizda' : odds > 0.9 ? 'Kuchlar teng' : 'Xavfli: dushman kuchliroq'}>
           <Icon n="sword" size={18} /><b>{war || info.minor ? 'Hujum' : "Urush e'lon qilish"}</b><small>{noWar || <><Icon n="soldier" size={11} /> {short(me.ready * share)}</>}</small>
         </button>
         <button className="act" disabled={!look || !!noFleet} onClick={act(() => client.cmd({ t: 'fleet', cell, share }))}>
@@ -326,7 +326,7 @@ function TradeTab({ client, v, details, setDetails }: { client: Client; v: CityV
   </>;
 }
 
-/** Avval boshlash uchun yetadigan beshta band, qolgani so'ralganda ochiladi */
+/** Avval boshlash uchun yetadigan oltita band, qolgani so'ralganda ochiladi */
 export function Help() {
   const [all, setAll] = useState(false);
   return <>

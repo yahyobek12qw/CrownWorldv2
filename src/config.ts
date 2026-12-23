@@ -74,6 +74,7 @@ export const WAR = {
   attrition: 0.085, // to'qnashuvda bir katakdagi zichlikning shuncha qismi yo'qoladi
   most: 1.35, // qo'shin necha baravar katta bo'lmasin, himoyachi hujumchidan ko'pi bilan shuncha marta ko'p askar yo'qotadi
   minFront: 12,
+  lane: [4, 14], // strelka bo'ylab ochiladigan yo'lakning yarim kengligi, katak: eng tor va eng keng
   emptyCost: 0.5,
   emptyDelay: 0.62, // bo'sh tekis katakni egallash vaqti, soniya
   enemyDelay: 1.9,
