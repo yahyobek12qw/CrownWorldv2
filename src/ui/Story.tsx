@@ -15,13 +15,13 @@ function Gems({ story }: { story: StoryView }) {
   return <span className="gems">{story.shards.map((q) => <i key={q.gem} className={q.mine ? 'has' : ''} style={{ '--gem': GEMS[q.gem][1] } as React.CSSProperties} title={`${cap(GEMS[q.gem][0])}: ${q.mine ? 'sizda' : 'hali sizda emas'}`} />)}</span>;
 }
 
-/** Chap ustundagi bir qatorlik eslatma: qaysi bob va nima qilish kerak */
+/** Sahifa pastidagi eslatma: qaysi bob va nima qilish kerak */
 export function StoryBar({ client, onOpen }: { client: Client; onOpen: () => void }) {
   const s = client.story;
   if (!s?.cast || !s.chapter) return null;
   return (
-    <button className="panel tale" onClick={onOpen} title="Qissani ochish">
-      <Icon n="book" size={15} /><b>{CHAPTERS[s.chapter][0]}</b><Gems story={s} /><small>{s.goal}</small>
+    <button className="tale" onClick={onOpen} title="Qissani ochish">
+      <small>{s.chapter}-bob</small><b>{CHAPTERS[s.chapter][0]}</b><Gems story={s} /><span>{s.goal}</span>
     </button>
   );
 }

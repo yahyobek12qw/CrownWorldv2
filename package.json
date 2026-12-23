@@ -1,5 +1,5 @@
 {
-  "name": "crownworld2",
+  "name": "tojnoma",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -10,8 +10,8 @@
     "test": "vitest run --testTimeout=20000"
   },
   "dependencies": {
-    "@fontsource/atkinson-hyperlegible-next": "^5.3.1",
-    "@fontsource/marcellus": "^5.3.1",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/aref-ruqaa": "^5.3.1",
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

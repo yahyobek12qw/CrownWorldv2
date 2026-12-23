@@ -13,7 +13,9 @@ import { fragment, vertex } from './shader';
 import { Art, PLACE, TOWN } from './sprites';
 
 const CHUNK = 32;
-const NAME_FONT = 'Marcellus', LABEL_FONT = 'Atkinson Hyperlegible Next';
+const NAME_FONT = 'Aref Ruqaa', LABEL_FONT = 'Alegreya Sans';
+/** Xaritadagi yozuv siyohi va oq yozuv atrofidagi hoshiya */
+const INK = 0x1d2350, RING = 0x2a2348;
 const NAME = 96, LABEL = 12; // shrift atlasidagi o'lcham
 const TREE = 1 / 16; // yaqinda 1 katak = 16 rasm pikseli
 /** Shu yaqinlikdan shahar belgi emas, haqiqiy uylar bilan chiziladi */
@@ -74,8 +76,8 @@ export class MapView {
   private crown: Sprite | null = null;
   /** Sichqoncha ostidagi davlat: yeri yoritiladi */
   hover = 0;
-  /** Menyu ochiq: xarita yaqindan ko'rinib, sekin siljiydi. left = menyu ustuni eni, pikselda */
-  menu: { left: number } | null = null;
+  /** Menyu ochiq: xarita yaqindan ko'rinib, sekin siljiydi */
+  menu = false;
   private drift = 0;
   private stage = 0;
   /** Menyu orqasida ko'rsatiladigan joy: atrofida quruqlik eng ko'p davlat */
@@ -119,11 +121,15 @@ export class MapView {
     // Mayda yozuv tiniq chiqishi uchun atlas ekran pikselida chiziladi
     BitmapFontManager.defaultOptions.resolution = Math.min(4, (window.devicePixelRatio || 1) * uiScale());
     await this.app.init({
-      resizeTo: host, preference: 'webgl', antialias: false, background: '#818476', roundPixels: false,
+      resizeTo: host, preference: 'webgl', antialias: false, background: '#f8e8dc', roundPixels: false,
       resolution: Math.min(2, window.devicePixelRatio || 1), autoDensity: true, powerPreference: 'high-performance',
     });
     if (this.dead) { this.app.destroy(true); return; }
     host.appendChild(this.app.canvas);
+    // Xarita ramkasi menyuda va o'yinda har xil: o'lchami o'zgarsa, surat ham shunga moslanadi
+    const frame = new ResizeObserver(() => { this.app.resize(); if (!this.menu && !this.client.frame?.started) this.fit(); });
+    frame.observe(host);
+    this.off.push(() => frame.disconnect());
     this.art = new Art();
     this.root.addChild(this.roadLayer, this.townLayer, this.nature, this.seaLayer, this.walkLayer, this.siteLayer, this.cityLayer, this.unitLayer, this.nameLayer, this.cityText, this.markLayer, this.fxLayer);
     this.app.stage.addChild(this.root);
@@ -308,7 +314,7 @@ export class MapView {
 
   /** Ikki umumiy uslub: Pixi har uslub uchun bitta shrift atlasi yasaydi */
   private ink = new TextStyle({ fontFamily: NAME_FONT, fontSize: NAME, fill: 0xffffff });
-  private outlined = new TextStyle({ fontFamily: LABEL_FONT, fontWeight: '700', fontSize: LABEL, fill: 0xffffff, stroke: { color: 0x14100c, width: 3, join: 'round' } });
+  private outlined = new TextStyle({ fontFamily: LABEL_FONT, fontWeight: '700', fontSize: LABEL * 1.14, letterSpacing: 0.35, fill: 0xffffff, stroke: { color: RING, width: 3, join: 'round' } });
   private sum = new TextStyle({ fontFamily: LABEL_FONT, fontWeight: '700', fontSize: 40, fill: 0xffffff });
   private text(tint: number, style = this.outlined): BitmapText {
     const t = new BitmapText({ text: '', style });
@@ -507,7 +513,7 @@ export class MapView {
       let v = this.sites.get(q.cell);
       if (!v) {
         const x = (q.cell % this.w) + 0.5, y = Math.floor(q.cell / this.w) + 0.5;
-        v = { medal: new Sprite({ texture: this.art.medals[q.kind][0], anchor: 0.5 }), land: new Sprite({ texture: this.art.place(q.kind), anchor: 0.5 }), name: this.text(0xfff1cc), gain: this.text(0xcdf5b4), q, x, y };
+        v = { medal: new Sprite({ texture: this.art.medals[q.kind][0], anchor: 0.5 }), land: new Sprite({ texture: this.art.place(q.kind), anchor: 0.5 }), name: this.text(0xfff6e4), gain: this.text(0xd6ffb8), q, x, y };
         v.medal.position.set(x, y);
         v.land.position.set(x, y);
         v.land.scale.set(TREE);
@@ -560,9 +566,9 @@ export class MapView {
       count.set(l.n, part + 1);
       let v = this.names.get(key);
       if (!v) {
-        const box = new Container(), pop = this.text(0x0d0a07, this.sum);
+        const box = new Container(), pop = this.text(INK, this.sum);
         // Har harf alohida: nom yerning egilishiga qarab yoy bo'ylab yoziladi
-        const letters = [...nations[l.n].name.toUpperCase()].map((ch) => { const t = this.text(0x0d0a07, this.ink); t.text = ch; return t; });
+        const letters = [...nations[l.n].name].map((ch) => { const t = this.text(INK, this.ink); t.text = ch; return t; });
         const wide = letters.map((t) => (t.text === ' ' ? 0.3 : t.width / NAME));
         box.addChild(...letters, pop);
         this.nameLayer.addChild(box);
@@ -607,7 +613,7 @@ export class MapView {
     const w = t.width + 26;
     t.x = 8;
     c.x = -t.width / 2 - 1;
-    box.addChild(new Graphics().roundRect(-w / 2, -10, w, 20, 5).fill({ color: 0x15110d, alpha: 0.92 }), c, t);
+    box.addChild(new Graphics().roundRect(-w / 2, -10, w, 20, 5).fill({ color: INK, alpha: 0.92 }), c, t);
     this.addFx(box, cell, 2.6, 'text', 0);
   }
   private addFx(o: Container, cell: number, life: number, kind: Fx['kind'], a: number): void {
@@ -697,7 +703,7 @@ export class MapView {
       this.goal.z = z;
       g.z = z;
       const c = this.stage;
-      g.x = (c % this.w) + 45 * Math.cos(a) - this.menu.left / 2 / z;
+      g.x = (c % this.w) + 45 * Math.cos(a);
       g.y = Math.floor(c / this.w) + 30 * Math.sin(a * 1.3) + 14;
       if (this.drift <= dt * 0.013) this.cam = { ...g };
     }

@@ -7,10 +7,11 @@ import { Client } from '../worker/client';
 import type { City } from '../sim/sim';
 import { SITE_TEXT } from './uz';
 import type { Site } from '../sim/sites';
-import { Bar, Board, CityCard, Clock, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, Places, PostCard, tierOf, Toasts, useEscape, Wars } from './Hud';
+import { CityCard, Help, HoverCard, LandCard, MiniMap, NationCard, Offers, PostCard, tierOf, Toasts, useEscape } from './Hud';
+import { Orders, Page } from './Page';
 import { Scene } from './art';
-import { Panel, Pennant } from './bits';
-import { Epilogue, Letter, Prologue, StoryBar, StoryBook } from './Story';
+import { Panel } from './bits';
+import { Epilogue, Letter, Prologue, StoryBook } from './Story';
 import { Menu, VERSION } from './Menu';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
 
@@ -77,9 +78,9 @@ export function App() {
 
   useEffect(() => {
     const v = view.current!;
-    v.menu = phase === 'menu' ? { left: window.innerWidth < 700 ? 0 : 350 * ui } : null;
+    v.menu = phase === 'menu';
     if (phase === 'play' && !live.current.started) v.fit();
-  }, [phase, ui]);
+  }, [phase]);
 
   useEffect(() => {
     const f = () => setUi(uiScale());
@@ -187,10 +188,7 @@ export function App() {
   // ---- Boshlangach yaqinlashish
   useEffect(() => {
     if (!started || phase !== 'play') return;
-    const n = client.owner.indexOf(client.player);
-    const l = client.labels.find((q) => q.n === client.player);
-    const cell = l ? Math.floor(l.y) * client.world!.w + Math.floor(l.x) : n;
-    if (cell >= 0) view.current?.focus(cell);
+    view.current?.home();
   }, [started, phase]);
 
   // ---- Avtomatik saqlash
@@ -275,43 +273,52 @@ export function App() {
     const c = ruins[ruinAt.current++ % ruins.length];
     if (!c) return;
     view.current?.focus(c.cell, 9);
-    setCard({ city: c, id: client.player, cell: c.cell, x: window.innerWidth / 2 + 40, y: window.innerHeight / 2 - 120 });
+    setCard({ city: c, id: client.player, cell: c.cell, x: host.current!.clientWidth / 2 + 40, y: host.current!.clientHeight / 2 - 120 });
   };
 
-  // Panellar --ui marta kattalashtirilgan, joylashuv shunga bo'linadi
-  const W = window.innerWidth / ui, H = window.innerHeight / ui;
-  const cardPos = card && { left: Math.min(card.x / ui + 16, W - 290), top: Math.max(10, Math.min(card.y / ui - 40, H - (card.city ? 470 : card.id && card.post === undefined && !client.nations[card.id]?.minor ? 385 : 250))) };
+  // Oynalar xarita ramkasi ichida ochiladi. Panellar --ui marta kattalashtirilgan, joylashuv shunga bo'linadi
+  const frame = host.current?.getBoundingClientRect() ?? new DOMRect(), on = (x: number, y: number) => ({ x: (frame.left + x) / ui, y: (frame.top + y) / ui });
+  // Pastga sig'maydigan karta ramka tagiga tirkaladi va yuqoriga o'sadi
+  const cardPos = card && (() => {
+    const { x, y } = on(card.x, card.y), top = frame.top / ui + 8, end = frame.bottom / ui - 8;
+    const tall = card.city ? 480 : card.id && card.post === undefined && !client.nations[card.id]?.minor ? 392 : 242, low = y - 40 + tall > end;
+    const left = Math.max(8, Math.min(x + 16, frame.right / ui - 312)), from = Math.max(top, y - 40);
+    return { left, [low ? 'bottom' : 'top']: low ? window.innerHeight / ui - end : from, '--room': `${end - (low ? top : from)}px` } as React.CSSProperties;
+  })();
+  const tipAt = tip && on(tip.x, tip.y);
   if (view.current) view.current.trail = trade && card?.city && f?.city?.cell === card.city.cell ? f.city.routes.map((q) => q.road) : [];
   if (view.current && (card || !hover)) view.current.hover = card && !card.city && card.post === undefined ? card.id : 0;
   return (
-    <div style={{ '--ui': ui } as React.CSSProperties} className={`app ${pause ? 'held' : ''} ${building || posting || (phase === 'play' && !started) ? 'aim' : ''}`}>
+    <div style={{ '--ui': ui } as React.CSSProperties} className={`app ${phase === 'menu' ? 'at-menu' : 'at-play'} ${pause ? 'held' : ''} ${building || posting || (phase === 'play' && !started) ? 'aim' : ''}`}>
       <div ref={host} className="map" />
       <div className="ui">
       {phase === 'menu' && <Menu client={client} onPlay={play} />}
       {phase === 'play' && client.opt && <>
-        {started && <div className="left"><Board client={client} focus={focus} /><StoryBar client={client} onOpen={() => readBook(true)} /><Places client={client} go={(cell) => view.current?.focus(cell, Math.max(4.6, view.current.near))} /><Wars client={client} focus={focus} /></div>}
-        <div className="right"><Clock client={client} onMenu={() => togglePause(!pause)} onPause={() => client.speed(client.frame?.speed ? 0 : 1)} onHome={() => view.current?.home()} />{pause && <Panel className="paused">
-          {help ? <><h3>Qanday o'ynaladi</h3><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
-            <h3>To'xtatildi</h3><small>Davom etmaguningizcha o'yin qotib turadi</small>
-            <button className="gold" onClick={() => togglePause(false)}>Davom etish <kbd>Esc</kbd></button>
-            <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
-            <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-saqlash</button>)}</div>
-            <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
-            <button onClick={() => client.setBrief(!client.brief)}>Maktublar: {client.brief ? 'faqat muhimi' : 'hammasi'}</button>
-            <button onClick={toMenu}>O'yindan chiqish</button>
-            <small>Xarita urug'i: <b>{client.world?.seed}</b>, versiya {VERSION}</small>
-          </>}
-        </Panel>}{started && <Offers client={client} />}{started && !pause && <Letter client={client} focus={focus} />}</div>
-        {started && mine?.alive && <Bar client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} posting={posting} setPosting={setPosting} go={go} ruins={ruins.length} onRuins={nextRuin} />}
-        {!started && f && <Panel className="pick"><small>O'yin boshlanishi</small><i><Pennant color={client.nations[client.player]?.color ?? 0} w={9} h={13} /> {client.opt.name}</i><b>Boshlash joyini tanlang</b><p>Xaritadagi istalgan bo'sh yerni bosing. Dumaloq belgilar noyob joylar: ularga yaqin boshlasangiz, foydasini tezroq olasiz.</p></Panel>}
-        {building && <Panel className="pick up"><small>Yangi shahar</small><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish: Esc.</p></Panel>}
-        {posting && <Panel className="pick up"><small>Qo'riqchi, {Math.round(share * 100)}% askar</small><b>Himoya qilinadigan joyni bosing</b><p>O'z yeringizdagi chegaraga yaqin joy yaxshi. Bekor qilish: Esc.</p></Panel>}
+        {f && !client.demo && <Page client={client} share={share} setShare={setShare} building={building} setBuilding={setBuilding} posting={posting} setPosting={setPosting} focus={focus} goCell={(cell) => view.current?.focus(cell, Math.max(4.6, view.current.near))} ruins={ruins.length} onRuins={nextRuin} onHome={() => view.current?.home()} onMenu={() => togglePause(!pause)} onStory={() => readBook(true)} />}
+        <div className="over">
+          {started && <div className="notes"><Offers client={client} />{!pause && <Letter client={client} focus={focus} />}</div>}
+          <Toasts list={toasts} />
+          {started && mine?.alive && <Orders client={client} share={share} go={go} />}
+        </div>
+        {building && <Panel className="pick"><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish uchun tugmani yana bosing.</p></Panel>}
+        {posting && <Panel className="pick"><b>Himoya qilinadigan joyni bosing</b><p>{Math.round(share * 100)}% askar qo'riqchi bo'ladi. Chegaraga yaqin joy yaxshi. Bekor qilish uchun tugmani yana bosing.</p></Panel>}
         {started && client.world && <MiniMap client={client} view={getView} />}
         {card && cardPos && <div className="cardbox" style={cardPos}>{card.city ? <CityCard key={card.cell} client={client} city={card.city} close={() => setCard(null)} onTrade={setTrade} /> : card.post !== undefined ? <PostCard client={client} cell={card.cell} id={card.post} share={share} close={() => setCard(null)} /> : !card.id ? <LandCard client={client} cell={card.cell} share={share} close={() => setCard(null)} /> : <NationCard client={client} id={card.id} cell={card.cell} share={share} close={() => setCard(null)} />}</div>}
         {started && (card && !card.city ? card.id : hover) > 0 && <HoverCard client={client} id={card && !card.city ? card.id : hover} />}
-        {tip && !card && <div className="tip" style={{ left: tip.x / ui + 14, top: tip.y / ui + 16 }}>{tip.text}</div>}
+        {tip && tipAt && !card && <div className="tip" style={{ left: tipAt.x + 14, top: tipAt.y + 16 }}>{tip.text}</div>}
       </>}
       {phase === 'play' && !started && f && !client.demo && <Prologue client={client} />}
+      {phase === 'play' && pause && <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) togglePause(false); }}><Panel className="modal paused" title={help ? "Qanday o'ynaladi" : "O'yin to'xtatildi"} onClose={() => togglePause(false)}>
+        {help ? <><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
+          <button className="gold" onClick={() => togglePause(false)}>Davom etish</button>
+          <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
+          <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-saqlash</button>)}</div>
+          <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
+          <button onClick={() => client.setBrief(!client.brief)}>Maktublar: {client.brief ? 'faqat muhimi' : 'hammasi'}</button>
+          <button onClick={toMenu}>O'yindan chiqish</button>
+          <small>Xarita urug'i <b>{client.world?.seed}</b>, versiya {VERSION}</small>
+        </>}
+      </Panel></div>}
       {phase === 'play' && book && <StoryBook client={client} close={() => readBook(false)} />}
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? "G'alaba!" : 'Mag\'lubiyat'}>
@@ -323,7 +330,6 @@ export function App() {
         <button onClick={() => { setEnd(null); client.speed(1); }}>Kuzatishda davom etish</button>
       </Panel></div>}
       {stale && <div className="fresh"><span>O'yinning yangi versiyasi chiqdi</span><button className="gold" onClick={refresh}>{started ? 'Saqlab yangilash' : 'Yangilash'}</button></div>}
-      <Toasts list={toasts} />
       </div>
       {client.error && <div className="fatal"><b>Xato yuz berdi.</b> {client.error.slice(0, 300)} <button onClick={() => location.reload()}>Qayta yuklash</button></div>}
     </div>

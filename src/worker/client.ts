@@ -9,7 +9,7 @@ import { putSave } from './storage';
 
 export type Relation = 'me' | 'foe' | 'threat' | 'ally' | 'vassal' | 'none';
 /** Munosabat ranglari: dushman qizil, tahdid to'q sariq, ittifoqchi ko'k, qolganlar och va bir xil */
-export const TONE = { foe: 0xb52d24, threat: 0xc9721c, ally: 0x2f6fb3, vassal: 0x7cbf7e, none: 0xc4bfae, minor: 0xd9d5c3, me: 0x23963a } as const;
+export const TONE = { foe: 0xcf3f2a, threat: 0xdf8a2b, ally: 0x3456b0, vassal: 0x8fbf8a, none: 0xf0dcb6, minor: 0xf6e8cb, me: 0x2f8f63 } as const;
 const VIEW_KEY = 'crownworld2.colors', BRIEF_KEY = 'crownworld2.brief';
 const flag = (k: string) => typeof localStorage !== 'undefined' && localStorage.getItem(k) === '1';
 

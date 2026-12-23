@@ -343,7 +343,7 @@ export function swordsArt(p = new Pen(15, 15)): Pen {
 /** Noyob joy belgisi uzoqdan: medal ichida rasm. mine: foydasi bizda, gardishi oltin */
 function medal(kind: SiteKind, mine: boolean): Pen {
   const p = new Pen(28, 28);
-  p.e(INK.line, 14, 14, 13, 13).e(mine ? '#ffd35c' : '#d8ccb0', 14, 14, 12, 12).e(mine ? '#a8701f' : '#8a7d62', 14, 14, 10.4, 10.4).e(mine ? '#3a2a12' : '#2b2219', 14, 14, 9.6, 9.6);
+  p.e(INK.line, 14, 14, 13, 13).e(mine ? '#ffd35c' : '#f6e8d6', 14, 14, 12, 12).e(mine ? '#a8701f' : '#d6a541', 14, 14, 10.4, 10.4).e(mine ? '#7a1f14' : '#20357f', 14, 14, 9.6, 9.6);
   for (const [c, x, y, w, h] of SITE_ICON[kind]) p.r(c, 6 + x, 6 + y, w, h);
   return p;
 }
