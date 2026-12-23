@@ -77,6 +77,6 @@ export const HELP: [string, string][] = [
   ['Qamal', "Shahar devori yiqilguncha olinmaydi. Kichik shahar bosib olinsa, xarobaga aylanadi: uni tiklash mumkin."],
   ["Bo'ysundirish", "Kuchsiz davlatdan bo'ysunishni talab qiling: yerini olmasdan oltin va askar olasiz. Uning yeri g'alabaga ham hisoblanadi."],
   ['Yer turi', "O'rmon, botqoq, tog' va daryodan o'tish qimmatroq. Shahar atrofi kuchli himoyalangan."],
-  ['Xarita', "Sudrab suring, g'ildirak bilan yaqinlashtiring. WASD ham ishlaydi. H tugmasi yeringizni ko'rsatadi. Bo'sh joy tugmasi: pauza."],
+  ['Xarita', "Sudrab suring, g'ildirak bilan yaqinlashtiring. WASD ham ishlaydi. H tugmasi yeringizni ko'rsatadi. Bo'sh joy tugmasi: pauza, M: ovozni o'chirish."],
 ];
 export const clock = (s: number): string => { const t = Math.max(0, s); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };

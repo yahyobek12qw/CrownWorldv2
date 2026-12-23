@@ -4,6 +4,7 @@ import { realmsTotal } from '../sim/sim';
 import type { Site } from '../sim/sites';
 import { TONE, type Client } from '../worker/client';
 import { Icon, Pennant, Shield } from './bits';
+import { MuteButton } from './Volume';
 import { tierOf } from './Hud';
 import { Unvon } from './ornament';
 import { full, short } from './scale';
@@ -63,6 +64,7 @@ function Time({ client, onHome, onMenu }: { client: Client; onHome: () => void; 
       <button onClick={() => client.speed(v ? 0 : 1)} title="Pauza (bo'sh joy tugmasi)" aria-label={v ? 'Pauza' : 'Davom etish'}><Icon n={v ? 'pause' : 'play'} size={14} /></button><b>{clock(f.time)}</b>
       <button className="spd" onClick={() => client.speed(v ? (v % 3) + 1 : 1)} title="Tezlik" aria-label={`Tezlik ${v}`}>{v || 1}×</button>
       {f.started && <button onClick={onHome} title="Yerimni ko'rsatish (H)" aria-label="Yerimni ko'rsatish"><Icon n="home" size={15} /></button>}
+      <MuteButton />
       <button onClick={onMenu} aria-label="Menyu"><Icon n="menu" size={17} /></button>
     </div>
   );

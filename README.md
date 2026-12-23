@@ -24,6 +24,7 @@ npm run build    # dist/ papkasi
 | `src/story/` | Qissa: `cast` hukmdorlar, `story` voqealar, `text` matnlar. O'yin hisobini faqat o'qiydi, unga hech narsa yozmaydi |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
+| `src/sound/` | Ovoz: `cues` qaysi voqeada qaysi tovush, `score` musiqa tartibi, `sound` brauzerda chalish, `listen` o'yinga ulanishi, `sheet` bo'laklarning fayldagi joyi |
 | `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
 
 Ko'rinish qo'lyozma miniatyurasidan olingan: qog'oz, lojuvard, zarhal va qizil siyoh. Xarita hoshiyali rasm ichida, hamma sonlar yonidagi sahifada, telefonda esa pastda.
@@ -32,4 +33,4 @@ Urush qoidasi: jangda ikki tomon deyarli teng askar yo'qotadi. O'yinchiga hujum 
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 
-Xarita va belgilar kod bilan chizilgan. Gerblar, hukmdor yuzlari va voqea manzaralari (`public/art/`) Cloudflare Workers AI (FLUX.2 klein 4B) bilan oldindan yaratilib, pixel art ko'rinishiga keltirilgan: faqat oyna ochilganda yuklanadi, o'yin paytida hech narsa yaratilmaydi. Qayta yasash: `scripts/art/`. Shriftlar: [Aref Ruqaa](https://fonts.google.com/specimen/Aref+Ruqaa) (nomlar va sarlavhalar) va [Alegreya Sans](https://fonts.google.com/specimen/Alegreya+Sans) (qolgan matn), SIL Open Font License.
+Xarita va belgilar kod bilan chizilgan. Gerblar, hukmdor yuzlari va voqea manzaralari (`public/art/`) Cloudflare Workers AI (FLUX.2 klein 4B) bilan oldindan yaratilib, pixel art ko'rinishiga keltirilgan: faqat oyna ochilganda yuklanadi, o'yin paytida hech narsa yaratilmaydi. Qayta yasash: `scripts/art/`. Musiqa va tovushlar (`public/sound/`) ham hisob bilan yasalgan, begona yozuv ishlatilmagan: `scripts/sound/`. Ular ekran birinchi marta bosilgandan keyin yuklanadi (1,4 MB). Shriftlar: [Aref Ruqaa](https://fonts.google.com/specimen/Aref+Ruqaa) (nomlar va sarlavhalar) va [Alegreya Sans](https://fonts.google.com/specimen/Alegreya+Sans) (qolgan matn), SIL Open Font License.

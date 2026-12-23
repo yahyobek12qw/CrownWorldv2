@@ -1,0 +1,36 @@
+/** scripts/sound/make.py yozgan, qo'lda o'zgartirilmaydi. Har bo'lak: [lentada boshlanishi, uzunligi], soniyada */
+export const BAR = 2.16;
+export const MUSIC = {
+  bed: [0.220, 17.280],
+  drums: [17.820, 8.640],
+  daromad: [26.680, 20.580],
+  miyon: [47.380, 20.580],
+  avj: [68.080, 20.580],
+  furovard: [88.780, 20.580],
+  ney1: [109.480, 19.480],
+  ney2: [129.080, 19.480],
+} as const;
+export const EFFECTS = {
+  tap: [0.100, 0.090],
+  bad: [0.290, 1.062],
+  march: [1.452, 1.635],
+  war: [3.187, 3.557],
+  alarm: [6.844, 2.535],
+  clash1: [9.479, 0.901],
+  clash2: [10.480, 0.951],
+  clash3: [11.531, 0.938],
+  clash4: [12.569, 0.980],
+  taken: [13.649, 2.664],
+  lost: [16.413, 3.354],
+  built: [19.868, 2.277],
+  letter: [22.244, 1.419],
+  offer: [23.763, 1.808],
+  peace: [25.671, 2.328],
+  site: [28.099, 1.852],
+  rank: [30.051, 3.196],
+  sail: [33.348, 2.783],
+  beach: [36.231, 1.986],
+  fall: [38.316, 2.125],
+  win: [40.541, 7.456],
+  lose: [48.097, 7.473],
+} as const;

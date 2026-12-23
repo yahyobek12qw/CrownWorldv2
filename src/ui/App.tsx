@@ -15,10 +15,13 @@ import { Panel } from './bits';
 import { Epilogue, Letter, Prologue, StoryBook } from './Story';
 import { Guide, guideOn, keepGuide, landOf } from './Guide';
 import { Menu, VERSION } from './Menu';
+import { listen } from '../sound/listen';
+import { sound } from '../sound/sound';
+import { Volume } from './Volume';
 import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
 
 const client = new Client();
-if (import.meta.env.DEV || location.search.includes('sinov')) (window as unknown as { cw: Client }).cw = client;
+if (import.meta.env.DEV || location.search.includes('sinov')) Object.assign(window, { cw: client, sound });
 
 /** Bosilgan joydagi shahar: rasm katak o'lchamidan katta bo'lgani uchun atrofi ham hisoblanadi */
 function cityAt(cell: number, z: number): City | undefined {
@@ -193,13 +196,22 @@ export function App() {
     }
   }), [say]);
 
+  // ---- Ovoz: jang xaritaning qaysi tomonida bo'lsa, o'sha tomondan eshitiladi
+  useEffect(() => listen(client, (x, y) => {
+    const v = view.current, w = host.current?.clientWidth ?? 1, h = host.current?.clientHeight ?? 1;
+    if (!v || !client.world) return { pan: 0, near: 0.5 };
+    const q = v.toScreen(Math.floor(y) * client.world.w + Math.floor(x)), out = Math.max(0, -q.x, q.x - w, -q.y, q.y - h);
+    return { pan: Math.max(-1, Math.min(1, (q.x / w) * 2 - 1)), near: Math.max(0.35, 1 - out / 500) };
+  }), []);
+
   // ---- Unvon oshishi
   const mine = client.live[client.player];
   const tier = mine && client.world ? tierOf(mine.cells / client.world.land) : 0;
-  const bestTier = useRef(0);
+  const bestTier = useRef(-1);
   useEffect(() => {
-    if (!started) { bestTier.current = 0; return; }
-    if (tier > bestTier.current) { bestTier.current = tier; say(`Davlatingiz endi ${TIER[tier]}!`); }
+    // Saqlangan o'yin ochilganda eski unvon yangilik emas
+    if (!started || bestTier.current < 0) { bestTier.current = started ? tier : -1; return; }
+    if (tier > bestTier.current) { bestTier.current = tier; sound.play('rank'); say(`Davlatingiz endi ${TIER[tier]}!`); }
   }, [tier, started, say]);
 
   // ---- Boshlangach yaqinlashish
@@ -233,6 +245,7 @@ export function App() {
       if (k === 'b') setBuilding(!live.current.building);
       if (k === 'g' && live.current.started) setPosting(!live.current.posting);
       if (k === 'h') view.current?.home();
+      if (k === 'm') sound.toggle();
     };
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
@@ -333,6 +346,7 @@ export function App() {
           <button className="gold" onClick={() => togglePause(false)}>Davom etish</button>
           <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
           <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-saqlash</button>)}</div>
+          <Volume />
           <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
           <button onClick={() => client.setBrief(!client.brief)}>Maktublar: {client.brief ? 'faqat muhimi' : 'hammasi'}</button>
           <button onClick={toMenu}>O'yindan chiqish</button>
