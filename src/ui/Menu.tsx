@@ -8,6 +8,7 @@ import { listSaves, type SaveRow } from '../worker/storage';
 import { CRESTS } from '../sim/faces';
 import { Emblem } from './art';
 import { Pennant } from './bits';
+import { FeedbackButton } from './Feedback';
 import { guideOn, keepGuide } from './Guide';
 import { Help } from './Hud';
 import { Unvon } from './ornament';
@@ -15,7 +16,7 @@ import { freshSeed, remember } from './seed';
 import { MuteButton } from './Volume';
 import { clock, DIFF, SIZE } from './uz';
 
-export const VERSION = '1.6';
+export const VERSION = '1.7';
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
 export const paint = (hue: number, shade: number): number =>
@@ -123,6 +124,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
               <label>To'qligi<input type="range" min={0} max={1} step={0.01} value={p.shade} onChange={(e) => set({ shade: +e.target.value })} style={{ background: `linear-gradient(90deg, ${[0, 0.25, 0.5, 0.75, 1].map((s) => css(paint(p.hue, s))).join()})` }} /></label>
             </div>}
             <div className="levels" role="group" aria-label="Qiyinlik">{DIFF.map(([, b], i) => <button key={b} className={i === p.diff ? 'on' : ''} aria-pressed={i === p.diff} onClick={() => set({ diff: i })}>{b}</button>)}</div>
+            <p className="level-note">{DIFF[p.diff][2]}</p>
             {more && <div className="world">
               <div className="levels" role="group" aria-label="Xarita hajmi"><span>Xarita hajmi</span>{(['S', 'M', 'L'] as const).map((s) => <button key={s} className={s === p.size ? 'on' : ''} title={`${SIZES[s].w} × ${SIZES[s].h}`} aria-pressed={s === p.size} onClick={() => { set({ size: s, realms: SIZES[s].realms, minors: SIZES[s].minors }); if (s !== p.size && !typed.current) another(s); }}>{SIZE[s]}</button>)}</div>
               <Stepper text="Raqib davlatlar" v={p.realms} set={(realms) => set({ realms })} range={COUNTS.realms} step={1} />
@@ -138,7 +140,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
           }}>{ready ? "O'ynash" : 'Dunyo yaratilmoqda…'}</button>
           {last && <button className="resume" onClick={play(last)}><b>Davom etish</b><small>{last.name}, {worldName(last.state.opt.seed)}, {clock(last.time)} o'ynalgan</small></button>}
         </>}
-        <div className="edition"><small>Sinov nashri, versiya {VERSION}</small><MuteButton text /></div>
+        <div className="edition"><small>Sinov nashri {VERSION}</small><FeedbackButton link /><MuteButton text /></div>
       </aside>
       <div className="globe panel">
         <Overview world={ready ? w : null} />
