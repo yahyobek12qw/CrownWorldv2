@@ -5,6 +5,9 @@ import { cast, past } from './cast';
 import { BLAME, BLAME_S, CHOICES, FALLS, GROWN, LINES, RESULT, roleLine, rude, VOUCH, type LineKey } from './text';
 import type { Card, Known, Line, Ruler, Said, Slot, StoryCommand, StoryState, StoryView } from './types';
 
+/** Shu vaqtdan keyin yeri kichik bo'lsa ham 2-bob boshlanadi, soniya */
+const SLOW = 420;
+
 /**
  * Hikoyachi: o'yin voqealarini kuzatib, maktub, bob va solnoma yozadi.
  * Gapning o'zi emas, matn kaliti yoziladi (types.ts, Line): shuning uchun til o'yin o'rtasida ham almashadi.
@@ -211,6 +214,9 @@ export class Story {
         break;
       }
       case 'dead': this.fell(e.n, e.by); break;
+      case 'league': if (e.on === me) this.log(line('NEWS.leagueLog', 0, { crew: { nation: e.crew } })); break;
+      case 'betray': if (e.a === me && ruler(e.b)) { this.feel(e.b, -4); this.log(line('NEWS.betrayLog', e.b)); } break;
+      case 'rise': this.tell(line('NEWS.rise'), { hot: true, scene: 'oath' }); this.log(line('NEWS.riseLog')); break;
       case 'end': this.finish(e.win); break;
     }
   }
@@ -332,7 +338,7 @@ export class Story {
     const c = this.current();
     if (c > st.chapter) {
       st.chapter = c;
-      this.tell(line(`CHAPTERS.${c}.1`), { hot: true, title: chapter('CHAPTER', c) });
+      this.tell(line(c === 2 && this.share < TIERS[1] ? 'CHAPTER2_SMALL' : `CHAPTERS.${c}.1`), { hot: true, title: chapter('CHAPTER', c) });
       this.log(chapter('LOG.chapter', c));
     }
     if (JSON.stringify(this.goal()) !== this.lastGoal) this.changed = true;
@@ -366,15 +372,18 @@ export class Story {
 
   private current(): number {
     const st = this.st, mine = st.shards.filter((q) => q.mine).length, t = st.traitor, T = t ? this.n(t) : null;
-    if (st.tier < 1 && this.share < TIERS[1]) return 1;
+    if (st.tier < 1 && this.share < TIERS[1] && !(this.sim.on('rise') && (st.chapter > 1 || this.heard()))) return 1;
     if (mine < 2 && st.shards.length > 1) return 2;
     if (!st.known && t) return 3;
     if (T?.alive && T.lord !== this.me.id && !st.deeds.deal) return 4;
     return mine < st.shards.length ? 5 : 6;
   }
+  /** Kichik davlat ham 1-bobda qolib ketmaydi: guvohlar gapirib bo'lgach, qissa davom etadi */
+  private heard(): boolean { return this.time > SLOW && !this.st.later.some((q) => q.what === 'word'); }
   private lastGoal = '';
   private goal(): Line {
     const st = this.st, c = this.current(), away = st.shards.filter((q) => !q.mine).map((q) => q.at);
+    if (c === 1 && this.sim.on('rise')) return line('GOAL1_SLOW');
     return line(`GOALS.${c}`, c === 2 ? away[0] : c === 4 ? st.traitor : 0, c === 5 ? { list: { nation: [...new Set(away)] } } : {});
   }
 

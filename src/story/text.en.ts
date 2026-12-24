@@ -213,6 +213,8 @@ export const CHAPTERS: Pack['CHAPTERS'] = [
   ['A New Sultanate', 'The crown is whole. It only needs a sultanate to match. Remember the law: 60% of the land.'],
 ];
 export const CHAPTER: Pack['CHAPTER'] = 'Chapter {k}. {title}';
+export const CHAPTER2_SMALL = 'Your land is still small, but all four witnesses have had their say. It is time to win your first piece of the crown.';
+export const GOAL1_SLOW = 'Grow your land to 2%, or wait for the four witnesses to speak';
 export const GOALS: Pack['GOALS'] = {
   1: 'Grow your land to 2%',
   2: 'Defeat or subdue {n}',
@@ -417,6 +419,10 @@ export const NEWS: Pack['NEWS'] = {
   shardLog: 'The {gem} piece of the crown was won ({k}/{all}).',
   lost: 'The {gem} piece of the crown was lost.',
   whole: 'The five pieces of the crown are together again. The jeweler joined them in one night and took no payment.',
+  rise: 'The people have not forgotten you. At night fires were lit across your old land, and by morning your banner stood in the marketplace again.',
+  leagueLog: '{crew} united against you.',
+  betrayLog: 'You broke your pact with {who}.',
+  riseLog: 'Your old land rose up, and your realm was restored.',
   betrayal: 'A friend yesterday, at your border with soldiers today.',
   oath: 'You fought for years, and today you sit at one table. The soldiers wept to see it.',
   hello: 'I was the chronicler at the court of {old}, and now I am yours. I have found the four witnesses. The nearest is {who}, ruler of {n}. You will find them all in “The tale”.',

@@ -84,7 +84,8 @@ export function RulerLine({ client, id }: { client: Client; id: number }) {
 const ASK = { peace: 'askPeace', pact: 'askPact', submit: 'askSubmit', demand: 'askDemand' } as const;
 /** Taklif bilan birga aytilgan gap */
 export function quote(client: Client, from: number, kind: OfferKind, id: number): string {
-  const r = client.story?.rulers[from], l = r && S.LINES[r.temper][ASK[kind]];
+  // Ittifoqqa chaqiriqning o'z matni bor
+  const r = client.story?.rulers[from], l = r && kind !== 'league' && S.LINES[r.temper][ASK[kind]];
   return l ? `“${l[id % l.length]}”` : '';
 }
 

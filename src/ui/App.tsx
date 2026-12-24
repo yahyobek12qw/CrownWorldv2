@@ -22,6 +22,8 @@ import { sound } from '../sound/sound';
 import { track } from '../track/track';
 import { FeedbackButton } from './Feedback';
 import { Volume } from './Volume';
+import { RISE, RULES, SHIP, SUPPLY } from '../config';
+import { Rules } from './Rules';
 import { LangPick, useLang } from './Lang';
 import { T } from './words';
 
@@ -66,6 +68,9 @@ export function App() {
   const pinned = useRef(-1);
   const [pause, setPause] = useState(false);
   const [help, setHelp] = useState(false);
+  const [rules, setRules] = useState(false);
+  /** Davlat qulayotgandagi tanlov oynasi */
+  const [fall, setFall] = useState(false);
   /** Pauzani o'yinchi emas, sahifadan chiqib ketgani ochgan */
   const [away, setAway] = useState(false);
   /** Brauzer xaritani chiza olmaydi */
@@ -173,7 +178,7 @@ export function App() {
       const s = live.current, f = client.frame;
       if (s.phase !== 'play' || !s.started || s.building || s.posting || !f || f.over || !client.live[client.player]?.alive) return null;
       const U = uiScale(), w = client.world!.w, far = (cx: number, cy: number) => { const q = v.toScreen(Math.floor(cy) * w + Math.floor(cx)); return Math.hypot(q.x - x, q.y - y); };
-      const army = f.attacks.filter((a) => a.from === client.player && !a.home).map((a) => ({ a, d: Math.min(far(a.x, a.y), client.owner[a.ty * w + a.tx] === client.player ? Infinity : far(a.tx, a.ty)) })).sort((p, q) => p.d - q.d)[0];
+      const army = f.attacks.filter((a) => a.from === client.player && !a.home && !a.walk).map((a) => ({ a, d: Math.min(far(a.x, a.y), client.owner[a.ty * w + a.tx] === client.player ? Infinity : far(a.tx, a.ty)) })).sort((p, q) => p.d - q.d)[0];
       if (army && army.d < 20 * U) return { army: army.a.id, from: Math.floor(army.a.y) * w + Math.floor(army.a.x) };
       const cell = v.toCell(x, y);
       if (cell < 0 || client.owner[cell] !== client.player) return null;
@@ -245,12 +250,24 @@ export function App() {
 
   // ---- Voqealar
   useEffect(() => client.onEvent((e: SimEvent) => {
-    const me = client.player, nm = (n: number) => client.nations[n]?.name ?? '';
+    const me = client.player, nm = (n: number) => client.nations[n]?.name ?? '', names = (l: number[]) => l.map(nm).join(', ');
     // Tez yurayotgan o'yinda urush bir necha soniyada hal bo'lib qolmasin: xavf paytida o'zi sekinlashadi
     const slow = () => { if ((client.frame?.speed ?? 1) < 2) return ''; client.speed(1); return L(" O'yin 1× tezlikka tushdi.", ' The game slowed to 1× speed.'); };
     switch (e.k) {
       case 'note': say(T.NOTE[e.code], true); break;
-      case 'sail': say(L(`Askarlar yo'lga chiqdi. ${clock(e.sec)} dan keyin qirg'oqqa tushadi.`, `Your soldiers have set sail. They will land in ${clock(e.sec)}.`)); break;
+      case 'sail': {
+        const raft = !!e.full && e.full <= SHIP.raft, k = short(e.full ?? 0);
+        say(`${e.full ? L(`Kemaga faqat ${k} askar sig'di${raft ? ", ko'prog'iga port kerak" : ''}.`, `Only ${k} soldiers fit on board${raft ? ': you need a port to send more' : ''}.`) : L("Askarlar yo'lga chiqdi.", 'Your soldiers have set sail.')} ${L(`${clock(e.sec)} dan keyin qirg'oqqa tushadi.`, `They will land in ${clock(e.sec)}.`)}`, false, e.full ? 6500 : 4200);
+        break;
+      }
+      case 'cut': say(e.from !== me ? L(`${nm(e.from)} qo'shini o'ralib qoldi: oziqsiz tez kamayadi!`, `The army of ${nm(e.from)} is surrounded: without food it will shrink fast!`)
+        : L(`${e.to ? "Qo'shiningiz" : "Qo'riqchingiz"} shaharlardan uzilib qoldi! Yo'l ochilmasa, ${SUPPLY.grace} soniyadan keyin kamaya boshlaydi.`, `Your ${e.to ? 'army' : 'guard'} is cut off from your cities! Open a way through, or it will start to shrink in ${SUPPLY.grace} seconds.`), e.from === me, 6500); view.current?.ring(e.cell, 0xff7a4d); break;
+      case 'broke': say(L("Xazina bo'sh: maosh berilmayapti, askar tarqalyapti. Yurishdagi qo'shinni qaytaring.", 'The treasury is empty: soldiers are not being paid and are leaving. Recall the armies in the field.'), true, 7000); break;
+      case 'league': say(e.on === me ? L(`${names(e.crew)} sizga qarshi birlashdi! ${e.sec} soniyadan keyin birga urush ochadi.`, `${names(e.crew)} have united against you! In ${e.sec} seconds they will declare war together.`) + slow() : L(`${names(e.crew)} ${nm(e.on)} davlatiga qarshi birlashdi.`, `${names(e.crew)} have united against ${client.campName(e.on)}.`), e.on === me, 9000); break;
+      case 'leagueEnd': if (e.on === me) say(L('Sizga qarshi ittifoq tarqaldi.', 'The league against you has broken up.')); else if (e.crew.includes(me)) say(L(`${nm(e.on)} davlatiga qarshi ittifoq tarqaldi.`, `The league against ${nm(e.on)} has broken up.`)); break;
+      case 'betray': if (e.a === me) say(L(`${nm(e.b)} bilan shartnomani buzdingiz. Buni hamma davlat eslab qoladi.`, `You broke your pact with ${nm(e.b)}. Every realm will remember it.`), true, 6500); break;
+      case 'fallen': setCard(null); setFall(true); client.speed(0); break;
+      case 'rise': say(L(`Eski yurtingizda xalq qo'zg'oldi, davlatingiz tiklandi! Bosqinchilar ${RISE.shield / 60} daqiqa tegmaydi.`, `The people of your old land have risen and your realm is restored! The invaders will leave you alone for ${RISE.shield / 60} minutes.`), false, 9000); view.current?.home(); break;
       case 'plot': say(L(`${nm(e.by)} ${e.to === me ? 'sizga' : `${nm(e.to)} davlatiga`} hujumga tayyorlanmoqda${e.site ? `, maqsadi: ${T.SITE_TEXT[e.site][0]}` : ''}. ${e.sec} soniya bor!`,
         `${nm(e.by)} is preparing to attack ${e.to === me ? 'you' : nm(e.to)}${e.site ? `, target: ${T.SITE_TEXT[e.site][0]}` : ''}. You have ${e.sec} seconds!`) + (e.to === me ? slow() : ''), true); break;
       case 'site': if (e.by === me) { say(`${L(`${T.SITE_TEXT[e.kind][0]} sizniki!`, `${T.SITE_TEXT[e.kind][0]} is yours!`)} ${T.SITE_TEXT[e.kind][2]}`); view.current?.ring(e.cell, 0xffd35c); } else say(L(`${T.SITE_TEXT[e.kind][0]} qo'ldan ketdi: endi ${nm(e.by) || 'egasiz'}.`, `${T.SITE_TEXT[e.kind][0]} lost: ${nm(e.by) ? `now held by ${nm(e.by)}` : 'now unclaimed'}.`), true); break;
@@ -267,7 +284,7 @@ export function App() {
       case 'war': if (e.b === me) say(L(`${nm(e.a)} sizga urush ochdi!`, `${nm(e.a)} has declared war on you!`) + (client.nations[e.a].minor ? '' : slow()), true); else if (e.a === me) say(L(`${nm(e.b)} bilan urush boshlandi.`, `You are now at war with ${nm(e.b)}.`)); break;
       case 'attacked': if (client.nations[e.by].minor) say(L(`${nm(e.by)} sizga hujum qilmoqda.`, `${nm(e.by)} is attacking you.`), true); break;
       case 'dead': say(e.by === me ? L(`${nm(e.n)} taslim bo'ldi va sizga qo'shildi.`, `${nm(e.n)} has surrendered and joined you.`) : L(`${nm(e.n)} davlati quladi.`, `${nm(e.n)} has fallen.`)); break;
-      case 'refused': if (e.kind === 'peace' && compact()) say(L(`${nm(e.a)} hozir sulhga ko'nmadi: u ustun kelyapti.`, `${nm(e.a)} refused peace: it is winning right now.`), true); break;
+      case 'refused': if (e.kind === 'peace' && compact()) say(e.why ? `${nm(e.a)} ${T.REFUSED_WHY[e.why].toLowerCase()}.` : L(`${nm(e.a)} hozir sulhga ko'nmadi: u ustun kelyapti.`, `${nm(e.a)} refused peace: it is winning right now.`), true); break;
       case 'spent': if (spentHints.current++ < 3) say(L("Askar tugadi, front to'xtadi. Yana kuch yuborish uchun o'sha yerni bosing.", 'The soldiers ran out and the front has stopped. Tap the same land to send more.')); break;
       case 'landed': say(L("Askarlar qirg'oqqa tushdi.", 'Your soldiers have landed.')); break;
       case 'city': if (e.owner === me) say(L('Yangi shaharga asos solindi.', 'A new city has been founded.')); break;
@@ -363,6 +380,7 @@ export function App() {
   const togglePause = (open: boolean) => {
     setPause(open);
     setHelp(false);
+    setRules(false);
     setAway(false);
     if (open) { oldSpeed.current = client.frame?.speed || 1; client.speed(0); } else client.speed(oldSpeed.current);
   };
@@ -398,11 +416,11 @@ export function App() {
   };
   const toMenu = () => {
     if (started && !client.frame?.over) client.save();
-    setPhase('menu'); setPause(false); setBook(false); setEnd(null); setCard(null); setBuilding(false);
+    setPhase('menu'); setPause(false); setBook(false); setEnd(null); setFall(false); setCard(null); setBuilding(false);
     client.speed(1);
   };
   /** at: saqlangan o'yin necha soniya o'ynalgan. Uzoq o'ynalgan o'yinda ko'rsatma kerak emas */
-  const play = (at = 0) => { setPhase('play'); setEnd(null); setCard(null); setGuide(guideOn() && at < 600 ? 1 : 0); client.speed(1); };
+  const play = (at = 0) => { setPhase('play'); setEnd(null); setFall(false); setCard(null); setGuide(guideOn() && at < 600 ? 1 : 0); client.speed(1); };
   const endGuide = (skipped: boolean) => { setGuide(0); keepGuide(false); if (skipped) say(L("Ko'rsatmalar yopildi. Ularni menyudagi sozlamalardan qayta yoqish mumkin.", 'Tips are off. You can turn them back on in the menu settings.')); };
   const focus = (id: number) => {
     // Urush bo'lsa, jang joyi, aks holda davlat markazi
@@ -412,6 +430,7 @@ export function App() {
     if (l) view.current?.focus(Math.floor(l.y) * client.world!.w + Math.floor(l.x), Math.max(3.2, view.current.near));
   };
 
+  const keepOn = () => { setFall(false); client.speed(1); };
   const getView = useCallback(() => view.current, []);
   const go = (x: number, y: number) => view.current?.focus(Math.floor(y) * client.world!.w + Math.floor(x), Math.max(4.2, view.current.near));
   const ruins = client.cities.filter((c) => c.ruin && c.owner === client.player);
@@ -444,7 +463,7 @@ export function App() {
         <div className="over">
           {started && <div className="notes"><Offers client={client} />{!pause && <Letter client={client} focus={focus} />}</div>}
           <Toasts list={toasts} />
-          {started && mine?.alive && <Orders client={client} share={share} go={go} focus={focus} recall={recall} />}
+          {started && mine?.alive && <Orders client={client} share={share} go={go} focus={focus} recall={recall} onFall={() => { setFall(true); client.speed(0); }} />}
           {guide > 0 && f && !client.demo && !pause && !book && !end && (started || (spot && client.story?.intro)) && <Guide client={client} view={getView} ui={ui} share={share} building={building} start={spot?.cell ?? -1} step={guide} setStep={setGuide} onEnd={endGuide} target={pinned} />}
         </div>
         {building && <Panel className="pick"><b>{L('Shahar uchun joy tanlang', 'Choose a place for the city')}</b><p>{L("O'z yeringizdagi tekis joyni bosing. Bekor qilish uchun tugmani yana bosing.", 'Tap flat land inside your borders. To cancel, tap the button again.')}</p></Panel>}
@@ -455,11 +474,12 @@ export function App() {
         {tip && tipAt && !card && <div className="tip" style={{ left: tipAt.x + 14, top: tipAt.y + 16 }}>{tip.text}</div>}
       </>}
       {phase === 'play' && !started && f && !client.demo && <Prologue client={client} />}
-      {phase === 'play' && pause && <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) togglePause(false); }}><Panel className="modal paused" title={help ? L("Qanday o'ynaladi", 'How to play') : L("O'yin to'xtatildi", 'Game paused')} onClose={() => togglePause(false)}>
-        {help ? <><Help /><button onClick={() => setHelp(false)}>{L('Orqaga', 'Back')}</button></> : <>
+      {phase === 'play' && pause && <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) togglePause(false); }}><Panel className="modal paused" title={help ? L("Qanday o'ynaladi", 'How to play') : rules ? L('Yangi qoidalar', 'New rules') : L("O'yin to'xtatildi", 'Game paused')} onClose={() => togglePause(false)}>
+        {help ? <><Help /><button onClick={() => setHelp(false)}>{L('Orqaga', 'Back')}</button></> : rules && f ? <><p>{L("Yoqmaganini o'chirib ko'ring: o'yin shu joydan o'sha qoidasiz davom etadi.", 'Try turning off any rule you dislike: the game goes on from here without it.')}</p><Rules off={f.off} set={(off) => client.cmd({ t: 'rules', off })} /><button onClick={() => setRules(false)}>{L('Orqaga', 'Back')}</button></> : <>
           {away && <p>{L("Siz sahifadan chiqqaningizda o'yin to'xtadi. Hech narsa o'zgarmadi.", 'The game paused when you left the page. Nothing has changed.')}</p>}
           <button className="gold" onClick={() => togglePause(false)}>{L('Davom etish', 'Continue')}</button>
           <button onClick={() => setHelp(true)}>{L("Qanday o'ynaladi", 'How to play')}</button>
+          {started && <button onClick={() => setRules(true)}>{L(`Yangi qoidalar: ${RULES.length - (f?.off.length ?? 0)}/${RULES.length} yoqilgan`, `New rules: ${RULES.length - (f?.off.length ?? 0)} of ${RULES.length} on`)}</button>}
           <div className="row">{MANUAL.map((s) => <button key={s} disabled={!started} onClick={() => client.save(s)}>{L(`${s}-saqlash`, `Save ${s}`)}</button>)}</div>
           <Volume />
           <LangPick />
@@ -472,6 +492,14 @@ export function App() {
       </Panel></div>}
       {phase === 'play' && book && <StoryBook client={client} close={() => readBook(false)} />}
       {client.busy && phase === 'play' && <div className="busy">{L('Dunyo tayyorlanmoqda…', 'Preparing the world…')}</div>}
+      {phase === 'play' && f?.fall && (fall || f.fall.dead) && !end && !pause && <div className="veil"><Panel className="modal" title={f.fall.dead ? L('Davlatingiz quladi', 'Your realm has fallen') : L('Davlatingiz qulamoqda', 'Your realm is falling')} onClose={f.fall.dead ? undefined : keepOn}>
+        <Scene name="fall" />
+        <p>{f.fall.by ? L(`Yerlaringizni ${client.nations[f.fall.by].name} bosib oldi, lekin u yerdagi xalq hali bayrog'ingizni saqlab yuribdi.`, `${client.nations[f.fall.by].name} has taken your land, but the people there still keep your banner.`) : L("Eski yurtingizda xalq hali bayrog'ingizni saqlab yuribdi.", 'The people of your old land still keep your banner.')}</p>
+        <button className="gold" onClick={() => { setFall(false); client.cmd({ t: 'rise' }); client.speed(1); }}>{L("Qo'zg'olon ko'tarish", 'Raise an uprising')}</button>
+        <p className="note">{L(`Eski poytaxtingiz atrofida yangidan boshlaysiz. Bosqinchilar ${RISE.shield / 60} daqiqa tegmaydi.`, `You start again around your old capital. The invaders will leave you alone for ${RISE.shield / 60} minutes.`)} {f.fall.rises > 1 ? L(`Yana ${f.fall.rises} marta mumkin.`, `You can do this ${f.fall.rises} more times.`) : L('Bu oxirgi imkoniyat.', 'This is your last chance.')}</p>
+        {!f.fall.dead && <button onClick={keepOn}>{L("O'zim davom etaman", 'Fight on')}</button>}
+        <button onClick={() => { setFall(false); client.cmd({ t: 'yield' }); }}>{L("Taslim bo'lish", 'Surrender')}</button>
+      </Panel></div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? L("G'alaba!", 'Victory!') : L("Mag'lubiyat", 'Defeat')}>
         <Scene name={end.win ? 'victory' : 'defeat'} />
         <p>{end.win ? L("Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi.", '60% of the land is yours. The world bows to you.') : end.by && client.live[client.player]?.alive ? L(`${client.campName(end.by)} quruqlikning 60% ini egalladi.`, `60% of the land now belongs to ${client.campName(end.by)}.`)

@@ -49,6 +49,20 @@ describe('syujet', () => {
     expect(story.st.log.length).toBeGreaterThan(1);
   }, 30000);
 
+  it("yeri kichik o'yinchi 1-bobda qolib ketmaydi: guvohlar gapirib bo'lgach, 2-bob boshlanadi", () => {
+    const chapter = (off: SimOptions['off']) => {
+      const sim = new Sim(world, { ...opt('QISSA'), off }), story = new Story(sim);
+      sim.command({ t: 'start', cell: free(sim) });
+      const me = sim.s.nations[1];
+      // Hisob yurmaydi, faqat vaqt o'tadi: o'yinchining yeri boshlang'ichligicha qoladi
+      for (; sim.s.tick < 5000; sim.s.tick += 10) { story.update([]); const k = story.st.card; if (k) story.command(k.choice ? { a: 'pick', id: k.id, n: 0 } : { a: 'close', id: k.id }); }
+      expect(me.cells / world.land).toBeLessThan(0.02);
+      return story.st.chapter;
+    };
+    expect(chapter(['rise'])).toBe(1);
+    expect(chapter([])).toBeGreaterThan(1);
+  });
+
   it("to'rt guvoh, bitta xoin, besh bo'lak; har o'yinda boshqacha", () => {
     const seen = new Set<string>();
     for (const seed of ['A1', 'B2', 'C3', 'D4', 'E5']) {
@@ -163,7 +177,7 @@ describe('syujet', () => {
   });
 
   it("matnlarda to'ldirilmagan o'rin qolmaydi", () => {
-    const vars = { me: 'M', n: 'N', r: 'R', who: 'w', old: 'O', seat: 'S', city: 'C', crime: 'c', say: 's', gem: 'g', k: 1, all: 5, by: 'B', list: 'L', x: 'X', a: 'A', b: 'B', four: 'F', title: 'T', foe: 'f' };
+    const vars = { me: 'M', n: 'N', r: 'R', who: 'w', old: 'O', seat: 'S', city: 'C', crime: 'c', say: 's', gem: 'g', k: 1, all: 5, by: 'B', list: 'L', x: 'X', a: 'A', b: 'B', four: 'F', title: 'T', foe: 'f', crew: 'Q' };
     const walk = (q: unknown): void => {
       if (typeof q === 'string') expect(text.fill(q, vars)).not.toMatch(/[{}]/);
       else if (q && typeof q === 'object') Object.values(q).forEach(walk);

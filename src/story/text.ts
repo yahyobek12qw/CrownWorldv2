@@ -258,6 +258,8 @@ export const CHAPTERS: [string, string][] = [
   ['Butun toj', "Eski hisob yopildi. Endi tojning qolgan bo'laklarini yig'ing."],
   ['Yangi saltanat', "Toj butun, faqat unga yarasha saltanat kerak. Qonun esingizda: quruqlikning 60% i."],
 ];
+export const CHAPTER2_SMALL = "Yurtingiz hali kichik, lekin to'rt guvohning hammasi gapirib bo'ldi. Endi tojning birinchi bo'lagini olish vaqti keldi.";
+export const GOAL1_SLOW = "Yeringizni 2% ga yetkazing yoki to'rt guvohning so'zini kuting";
 export const CHAPTER = '{k}-bob. {title}';
 export const GOALS = {
   1: 'Yeringizni 2% ga yetkazing',
@@ -474,6 +476,10 @@ export const NEWS = {
   shardLog: "Tojning {gem} toshli bo'lagi qo'lga kiritildi ({k}/{all}).",
   lost: "Tojning {gem} toshli bo'lagi qo'ldan ketdi.",
   whole: "Tojning besh bo'lagi yana birga. Zargar uni bir kechada quydi va haq olmadi.",
+  rise: "Xalq sizni unutmagan ekan. Kechasi eski yurtingizda gulxanlar yoqildi, ertalab esa bozorda yana sizning bayrog'ingiz turardi.",
+  leagueLog: '{crew} davlatlari sizga qarshi birlashdi.',
+  betrayLog: 'Siz {who} bilan shartnomani buzdingiz.',
+  riseLog: "Eski yurtda qo'zg'olon bo'ldi, davlatingiz yangidan tiklandi.",
   betrayal: 'Kecha do\'st edi, bugun chegarada askari bilan turibdi.',
   oath: "Necha yil jang qildingiz, bugun esa bir dasturxonda o'tiribsiz. Askarlar buni ko'rib yig'ladi.",
   hello: "Men {old} saroyining solnomachisi edim, endi sizniki. To'rt guvohni topdim. Eng yaqini {who}: {n} hukmdori. Hammasi “Qissa” oynasida.",

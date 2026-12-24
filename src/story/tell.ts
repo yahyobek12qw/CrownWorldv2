@@ -5,7 +5,7 @@ import * as en from './text.en';
 import type { Line, Ruler, Said, Slot, StoryState } from './types';
 
 type Loose<X> = X extends string ? string : X extends number ? number : X extends (infer Y)[] ? Loose<Y>[] : X extends object ? { [K in keyof X]: Loose<X[K]> } : X;
-type Keys = 'TEMPER_NAME' | 'GEMS' | 'FALLS' | 'INTRO' | 'END_OF_ERA' | 'ROLES' | 'SOFT' | 'BLAME' | 'BLAME_S' | 'VOUCH' | 'SOURCE' | 'REVEAL' | 'WRONG' | 'WORD' | 'CHAPTERS' | 'CHAPTER' | 'GOALS' | 'CHOICES' | 'JUDGE'
+type Keys = 'TEMPER_NAME' | 'GEMS' | 'FALLS' | 'INTRO' | 'END_OF_ERA' | 'ROLES' | 'SOFT' | 'BLAME' | 'BLAME_S' | 'VOUCH' | 'SOURCE' | 'REVEAL' | 'WRONG' | 'WORD' | 'CHAPTERS' | 'CHAPTER' | 'CHAPTER2_SMALL' | 'GOAL1_SLOW' | 'GOALS' | 'CHOICES' | 'JUDGE'
   | 'AVENGE' | 'TRAITOR_FALLEN' | 'CHILD' | 'NAME' | 'DEAL' | 'RESULT' | 'FATE' | 'GROWN' | 'RUMOR' | 'LINES' | 'NEWS' | 'LOG' | 'END' | 'DEED' | 'SAID' | 'YEARS';
 /** Bir tildagi hamma qissa matni */
 export type Pack = { [K in Keys]: (typeof uz)[K] extends (infer Y)[] ? Loose<Y>[] : K extends 'ROLES' | 'SOFT' | 'GEMS' | 'CHAPTERS' | 'FALLS' ? (typeof uz)[K] : Loose<(typeof uz)[K]> };
