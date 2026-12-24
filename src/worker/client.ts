@@ -1,7 +1,10 @@
 import type { Counts, SizeId } from '../config';
 import { campLand, type City, type Command, type SimEvent, type SimOptions, type SimState } from '../sim/sim';
 import type { Label } from '../sim/labels';
-import type { StoryCommand, StoryView } from '../story/types';
+import { L } from '../lang/lang';
+import { ownName, place, spoken } from '../lang/names';
+import { tell } from '../story/tell';
+import type { Said, StoryCommand, StoryView } from '../story/types';
 import type { Frame, FromWorker, NationInfo, NationLive, RoadView, ToWorker, WorldMsg } from './protocol';
 import { hashSeed, Rng } from '../sim/rng';
 import { CRESTS } from '../sim/faces';
@@ -95,7 +98,12 @@ export class Client {
   /** Davlat tobelari bilan birga quruqlikning qancha ulushini egallagan: g'alaba shu bilan o'lchanadi */
   camp(id: number): number { return (campLand(this.live)[id] ?? 0) / Math.max(1, this.world?.land ?? 1); }
   /** "Buxoro" yoki "Buxoro tobelari bilan birga" */
-  campName(id: number): string { return `${this.nations[id].name}${this.live.some((n) => n.alive && n.lord === id) ? ' tobelari bilan birga' : ''}`; }
+  campName(id: number): string { return `${this.nations[id].name}${this.live.some((n) => n.alive && n.lord === id) ? L(' tobelari bilan birga', ' and its vassals') : ''}`; }
+  /** Qissadagi gap hozirgi tilda */
+  read(q: Said): string {
+    const s = this.story;
+    return s ? tell(q, { me: this.nations[this.player]?.name ?? ownName(this.opt?.name ?? ''), old: s.old, rulers: s.rulers, nation: (id) => this.nations[id]?.name ?? '' }) : '';
+  }
   /** Xarita va panellarda davlat shu rangda ko'rinadi */
   shade(id: number): number {
     const own = this.nations[id]?.color ?? 0;
@@ -147,7 +155,8 @@ export class Client {
         this.demo = m.demo;
         // Oldingi dunyodan kechikib kelgan kadr yangi davlatlar bilan aralashmasin
         this.clear();
-        this.nations = m.nations;
+        // Hisobda nomlar o'zbekcha turadi, ekranda esa hozirgi tilda o'qiladi
+        this.nations = m.nations.map((n) => spoken(n, n.id === m.player ? ownName : place));
         this.player = m.player;
         this.owner = m.owner;
         this.opt = m.opt;
@@ -158,7 +167,7 @@ export class Client {
         if (!this.opt) return;
         for (let i = 0; i < m.cells.length; i++) this.owner[m.cells[i]] = m.owners[i];
         this.live = m.nations;
-        if (m.cities) this.cities = m.cities;
+        if (m.cities) this.cities = m.cities.map((c) => spoken(c));
         if (m.labels) this.labels = m.labels;
         if (m.roads) this.roads = m.roads;
         if (m.story) this.story = m.story;

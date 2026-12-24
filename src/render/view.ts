@@ -8,7 +8,8 @@ import type { Client } from '../worker/client';
 import type { AttackView, Frame, TraderView } from '../worker/protocol';
 import type { Site } from '../sim/sites';
 import { short, uiScale } from '../ui/scale';
-import { SITE_TEXT } from '../ui/uz';
+import { L } from '../lang/lang';
+import { T as TEXT } from '../ui/words';
 import { numberAt, numberSpot, type Spot } from './namespot';
 import { fragment, vertex } from './shader';
 import { Art, PLACE, TOWN } from './sprites';
@@ -350,7 +351,7 @@ export class MapView {
     for (const e of f.events) {
       if (e.k === 'battle' && (e.from === this.client.player || e.to === this.client.player)) {
         const gone = e.from === this.client.player ? e.killed : e.lost;
-        if (gone > 0) this.floatText(e.cell, `${short(gone)} dushman yengildi`, 0xffffff);
+        if (gone > 0) this.floatText(e.cell, L(`${short(gone)} dushman yengildi`, `${short(gone)} ${gone < 1.5 ? 'enemy' : 'enemies'} defeated`), 0xffffff);
         this.addFx(new Sprite({ texture: this.art.cross, anchor: 0.5 }), e.cell, 5, 'cross', 0);
       } else if (e.k === 'trade') this.coin(e.cell, e.gold);
     }
@@ -530,7 +531,7 @@ export class MapView {
       v.cloth.tint = this.client.shade(c.owner);
       v.rim.tint = dark(this.client.shade(c.owner));
       if (v.label.text !== c.name) v.label.text = c.name;
-      const pop = c.ruin ? 'xaroba' : short(c.pop);
+      const pop = c.ruin ? L('xaroba', 'ruins') : short(c.pop);
       if (v.count.text !== pop) v.count.text = pop;
       const now = this.client.frame?.time ?? 0;
       const extra = (at: number | undefined, cell: number, old: Sprite | null, tex: Texture): Sprite | null => {
@@ -563,14 +564,14 @@ export class MapView {
         v.medal.position.set(x, y);
         v.land.position.set(x, y);
         v.land.scale.set(TREE);
-        v.name.text = SITE_TEXT[q.kind][0];
-        v.gain.text = SITE_TEXT[q.kind][1];
         this.townLayer.addChild(v.land);
         this.siteLayer.addChild(v.medal);
         this.cityText.addChild(v.name, v.gain);
         this.sites.set(q.cell, v);
         this.dropNature();
       }
+      const [name, gain] = TEXT.SITE_TEXT[q.kind];
+      if (v.name.text !== name) { v.name.text = name; v.gain.text = gain; }
       v.q = q;
       v.medal.texture = this.art.medals[q.kind][q.owner && q.owner === this.client.player ? 1 : 0];
     }
@@ -638,6 +639,17 @@ export class MapView {
     for (const [id, v] of this.names) if (v.seen !== seen) { v.box.destroy({ children: true }); this.names.delete(id); }
   }
   private leader = 0;
+
+  /** Til almashdi: xaritadagi hamma nom va yozuv yangi tilda qayta teriladi */
+  relang(): void {
+    const f = this.client.frame;
+    if (!f || !this.client.nations.length) return;
+    for (const v of this.names.values()) v.box.destroy({ children: true });
+    this.names.clear();
+    this.setSites(f.sites);
+    this.setCities();
+    this.setNames();
+  }
   private folk = new GraphicsContext().circle(-0.3, -0.17, 0.17).moveTo(-0.6, 0.36).arc(-0.3, 0.36, 0.3, Math.PI, 0).closePath().fill(INK);
   private nameStamp = 0;
 
