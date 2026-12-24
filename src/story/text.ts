@@ -1,9 +1,10 @@
 import type { Age, ChoiceId, RoleId, Ruler, Sex, Temper } from './types';
 
 /**
- * Syujetning hamma matni shu yerda.
+ * Syujetning hamma o'zbekcha matni shu yerda. Inglizchasi text.en.ts da, tuzilishi bir xil: biriga yozuv qo'shilsa, ikkinchisiga ham qo'shiladi.
+ * Qissa holatida matnning o'zi emas, kaliti turadi (masalan "RESULT.judge.1"), uni tell.ts hozirgi tilda o'qiydi.
  * O'rinbosarlar: {me} o'yinchi davlati, {n} gapirayotgan yoki tilga olingan davlat, {r} hukmdor, {who} "amakingiz Bahrom" kabi to'liq atash,
- * {city} shahar, {old} otangizning ismi, {seat} eski poytaxt, {k} son. {r:ga} qo'shimchani to'g'ri qo'shadi.
+ * {city} shahar, {old} otangizning ismi, {seat} eski poytaxt, {k} son. {r:ga} qo'shimchani to'g'ri qo'shadi. Bosh harfli kalit ({Who}) bosh harf bilan yoziladi.
  */
 
 export const NAMES: Record<Sex, string[]> = {
@@ -40,6 +41,7 @@ export const INTRO = {
   you: "Sizda beshinchi bo'lak, {me} degan kichik beklik va otangizning nomi qoldi.",
   goal: "Eski qonun: quruqlikning 60% ini birlashtirgan odam yangi sulton bo'ladi.",
 };
+export const END_OF_ERA = "Otangiz saltanati shu bilan tugadi, sizning hikoyangiz esa boshlandi.";
 
 export interface Role {
   /** "amakingiz" */
@@ -163,7 +165,7 @@ export const ROLES: Record<RoleId, Role> = {
 };
 
 /** Yumshoq fe'lli qarindosh va do'st "siz" deb gapiradi. Shunda gaplari fe'liga mos keladi. */
-const SOFT: Partial<Record<RoleId, Record<RoleLine, string>>> = {
+export const SOFT: Partial<Record<RoleId, Record<RoleLine, string>>> = {
   amaki: {
     hello: "Jiyan, tirik ekansiz, xursandman. Otangiz bilan bir onadan tug'ilganmiz. Men sizga tegmayman, siz ham menga tegmang.",
     why: "Taxt menga tegishli edi. Otangiz uni yigirma yil oldin mendan olgan. Yigirma yil jim yurdim, oxiri chidolmadim.",
@@ -205,8 +207,8 @@ const SOFT: Partial<Record<RoleId, Record<RoleLine, string>>> = {
     kneels: "Sizga bo'ysunish menga og'ir emas. Bog'dagi o'yinda ham siz podshoh bo'lardingiz.",
   },
 };
-/** Hukmdorning o'z hikoyasiga oid gapi */
-export const roleLine = (r: Ruler, k: RoleLine): string => (rude(r.temper) ? undefined : SOFT[r.role!]?.[k]) ?? ROLES[r.role!][k];
+/** Hukmdorning o'z hikoyasiga oid gapi: matn kaliti */
+export const roleLine = (r: Ruler, k: RoleLine): string => `${!rude(r.temper) && SOFT[r.role!] ? 'SOFT' : 'ROLES'}.${r.role}.${k}`;
 
 /** Guvohlik: kimni ayblaydi yoki oqlaydi. {x} = ism */
 export const BLAME = [
@@ -232,6 +234,8 @@ export const SOURCE = {
 
 export const REVEAL = {
   clue: "Uch guvoh oqlandi, bitta nom qoldi: {who}. Otangizni sotib, {crime} odam shu.",
+  title: 'Xoinning nomi',
+  letter: 'Undan qolgan maktub',
   guess: "Siz haq chiqdingiz. {Who} yuzlashtirilganda rangi o'chdi. Otangizni sotib, {crime} odam shu.",
   confess: "{Who} oxirida tan oldi: {crime} odam u ekan.",
   dead: "Dalillar bitta nomni ko'rsatdi: {who}. {Crime} odam shu edi. U allaqachon qulagan, jazosini sizdan oldin olgan.",
@@ -239,7 +243,10 @@ export const REVEAL = {
 export const WRONG = {
   sen: "Meni ayblayapsanmi? Bu gapingni unutmayman.",
   siz: "Meni aybladingiz. Adashdingiz, lekin so'z qaytib kelmaydi.",
+  foot: "Ayblov noto'g'ri chiqdi. Endi faqat dalillarga tayanamiz.",
 };
+/** Guvohlik kartasi ostidagi izoh */
+export const WORD = { blame: '{Who}ni ayblayapti', vouch: '{Who}ni oqlayapti', pure: '{Who} xoin emas' };
 
 /** Boblar: [nomi, boshlanish so'zi] */
 export const CHAPTERS: [string, string][] = [
@@ -253,6 +260,7 @@ export const CHAPTERS: [string, string][] = [
 ];
 export const CHAPTER2_SMALL = "Yurtingiz hali kichik, lekin to'rt guvohning hammasi gapirib bo'ldi. Endi tojning birinchi bo'lagini olish vaqti keldi.";
 export const GOAL1_SLOW = "Yeringizni 2% ga yetkazing yoki to'rt guvohning so'zini kuting";
+export const CHAPTER = '{k}-bob. {title}';
 export const GOALS = {
   1: 'Yeringizni 2% ga yetkazing',
   2: "{n} davlatini yenging yoki bo'ysundiring",
@@ -469,13 +477,30 @@ export const NEWS = {
   lost: "Tojning {gem} toshli bo'lagi qo'ldan ketdi.",
   whole: "Tojning besh bo'lagi yana birga. Zargar uni bir kechada quydi va haq olmadi.",
   rise: "Xalq sizni unutmagan ekan. Kechasi eski yurtingizda gulxanlar yoqildi, ertalab esa bozorda yana sizning bayrog'ingiz turardi.",
-  leagueLog: '{n} davlatlari sizga qarshi birlashdi.',
+  leagueLog: '{crew} davlatlari sizga qarshi birlashdi.',
   betrayLog: 'Siz {who} bilan shartnomani buzdingiz.',
   riseLog: "Eski yurtda qo'zg'olon bo'ldi, davlatingiz yangidan tiklandi.",
   betrayal: 'Kecha do\'st edi, bugun chegarada askari bilan turibdi.',
   oath: "Necha yil jang qildingiz, bugun esa bir dasturxonda o'tiribsiz. Askarlar buni ko'rib yig'ladi.",
   hello: "Men {old} saroyining solnomachisi edim, endi sizniki. To'rt guvohni topdim. Eng yaqini {who}: {n} hukmdori. Hammasi “Qissa” oynasida.",
   resume: "Yurtingiz tarixini o'qib chiqdim. Otangizni kim sotgani hali ma'lum emas. To'rt guvohning ismi “Qissa” oynasida.",
+};
+
+/** Solnoma yozuvlari */
+export const LOG = {
+  feud: "{Who} va {foe} o'rtasida urush boshlandi.",
+  warned: 'Siz {who} bilan urush boshladingiz.',
+  war: '{Who} sizga urush ochdi.',
+  peace: '{Who} bilan sulh tuzildi.',
+  kneel: "{Who} sizga bo'ysundi.",
+  lord: "Siz {who} hukmiga bo'ysundingiz.",
+  bent: "{Who} {by} davlatiga bo'ysundi.",
+  rebel: "{Who} sizga qarshi bosh ko'tardi.",
+  innocent: 'Demak, u xoin emas.',
+  wrong: 'Siz {who} haqida adashdingiz.',
+  chapter: '{k}-bob boshlandi: {title}.',
+  win: "Siz yangi sulton deb e'lon qilindingiz.",
+  lose: 'Davlatingiz tarixda qoldi.',
 };
 
 /** Yakun. win: g'alaba, lose: mag'lubiyat */
@@ -503,6 +528,7 @@ export const END = {
 };
 export const DEED = { pardon: 'Kechirimli', avenge: 'Qasoskor', wars: 'Fotih', cities: "Me'mor", vassals: 'Tinchlikparvar', guess: 'Ziyrak', def: 'Birlashtiruvchi' };
 export const SAID = ['Adolatli', 'Qudratli', 'Dono'];
+export const YEARS = ['1 yil', '{k} yil'];
 
 /** {kalit}, {Kalit} (bosh harf bilan) va {kalit:qo'shimcha} */
 export function fill(text: string, v: Record<string, string | number>): string {

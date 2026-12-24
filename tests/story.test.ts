@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Sim, type SimOptions } from '../src/sim/sim';
 import { generateWorld } from '../src/sim/worldgen';
 import { Story } from '../src/story/story';
+import { setLang } from '../src/lang/lang';
+import { place } from '../src/lang/names';
+import { tell } from '../src/story/tell';
 import * as text from '../src/story/text';
+import type { Said } from '../src/story/types';
 
 const opt = (seed: string): SimOptions => ({ seed, size: 'S', difficulty: 1, name: 'Sinov', color: 0x23963a });
 const world = generateWorld('QISSA', 'S');
@@ -39,7 +43,7 @@ describe('syujet', () => {
     a.command({ t: 'start', cell: c });
     b.command({ t: 'start', cell: c });
     play(a, null, 240);
-    play(b, story, 240, (q) => { const k = q.st.card; if (k) q.command(k.picks ? { a: 'pick', id: k.id, n: 0 } : { a: 'close', id: k.id }); });
+    play(b, story, 240, (q) => { const k = q.st.card; if (k) q.command(k.choice ? { a: 'pick', id: k.id, n: 0 } : { a: 'close', id: k.id }); });
     const { story: _, ...rest } = b.s;
     expect(rest).toEqual(a.s);
     expect(story.st.log.length).toBeGreaterThan(1);
@@ -51,7 +55,7 @@ describe('syujet', () => {
       sim.command({ t: 'start', cell: free(sim) });
       const me = sim.s.nations[1];
       // Hisob yurmaydi, faqat vaqt o'tadi: o'yinchining yeri boshlang'ichligicha qoladi
-      for (; sim.s.tick < 5000; sim.s.tick += 10) { story.update([]); const k = story.st.card; if (k) story.command(k.picks ? { a: 'pick', id: k.id, n: 0 } : { a: 'close', id: k.id }); }
+      for (; sim.s.tick < 5000; sim.s.tick += 10) { story.update([]); const k = story.st.card; if (k) story.command(k.choice ? { a: 'pick', id: k.id, n: 0 } : { a: 'close', id: k.id }); }
       expect(me.cells / world.land).toBeLessThan(0.02);
       return story.st.chapter;
     };
@@ -128,8 +132,52 @@ describe('syujet', () => {
     }
   });
 
+  it("butun qissa ikkala tilda ham to'liq o'qiladi", () => {
+    const all: Said[] = [], sim = start('TIL'), story = new Story(sim), st = () => story.st;
+    const note = () => { const k = st().card; if (k) { all.push(k.text, k.title ?? '', k.foot ?? ''); story.command(k.choice ? { a: 'pick', id: k.id, n: k.at % 2 | 0 } : { a: 'close', id: k.id }); } all.push(story.view().goal); };
+    sim.command({ t: 'start', cell: free(sim) });
+    play(sim, story, 60, note);
+    // Hamma guvoh taxtdan tushadi, shu bilan hukm, dalil va xoin sahnalari ham ochiladi
+    for (const id of [...st().key]) {
+      story.update([{ k: 'war', a: 1, b: id }, { k: 'cityTaken', cell: sim.s.cities[0].cell, by: 1, from: id, ruin: false, loot: 5 }]);
+      sim.s.nations[id].alive = false;
+      story.update([{ k: 'dead', n: id, by: 1 }]);
+      play(sim, story, 25, note);
+    }
+    story.update([{ k: 'end', win: true, by: 1 }]);
+    all.push(...st().log.map((l) => l.text), ...st().end!.lines, st().end!.name);
+    expect(st().shards.every((q) => q.mine)).toBe(true);
+    const stage = { me: 'Sinov', old: st().old, rulers: st().rulers, nation: (id: number) => place(sim.s.nations[id].name) };
+    const texts = (l: 'uz' | 'en') => { setLang(l); return all.map((q) => tell(q, stage)); };
+    const uz = texts('uz'), en = texts('en');
+    setLang('uz');
+    expect(new Set(uz).size).toBeGreaterThan(25);
+    all.forEach((q, i) => {
+      if (!q) return;
+      for (const t of [uz[i], en[i]]) { expect(t, JSON.stringify(q)).toBeTruthy(); expect(t, JSON.stringify(q)).not.toMatch(/[{}]|undefined|  /); }
+      expect(en[i], JSON.stringify(q)).not.toBe(uz[i]);
+      expect(en[i], JSON.stringify(q)).not.toMatch(/[oOgG]'[a-z]|\w(ingiz|yapti|imiz)\b/);
+    });
+  }, 30000);
+
+  it('1.9 da saqlangan qissa ochiladi: tayyor matnlar joyida, taqdirlar kalitga aylanadi', () => {
+    const sim = start(), story = new Story(sim);
+    sim.command({ t: 'start', cell: free(sim) });
+    play(sim, story, 5);
+    const old = story.st, [a, b] = old.key.filter((id) => id !== old.traitor);
+    old.log = [{ t: 0, text: 'Eski yozuv.' }];
+    old.card = { id: 900, who: a, text: 'Eski savol?', choice: 'judge', picks: ['Bir', 'Ikki'], hot: true, at: 0 } as never;
+    old.fate = { [a]: 'surgunda', [b]: 'kechirilgan', [old.traitor]: 'kechirilgan' };
+    sim.s.story = JSON.parse(JSON.stringify(old));
+    const v = new Story(sim), view = v.view();
+    expect(view.fate).toMatchObject({ [a]: 'judge.1', [b]: 'judge.0', [old.traitor]: 'avenge.0' });
+    expect([view.log[0].text, view.card!.text]).toEqual(['Eski yozuv.', 'Eski savol?']);
+    v.command({ a: 'pick', id: 900, n: 1 });
+    expect(v.st.log.at(-1)!.text).toEqual({ k: 'RESULT.judge.1', id: a });
+  });
+
   it("matnlarda to'ldirilmagan o'rin qolmaydi", () => {
-    const vars = { me: 'M', n: 'N', r: 'R', who: 'w', old: 'O', seat: 'S', city: 'C', crime: 'c', say: 's', gem: 'g', k: 1, all: 5, by: 'B', list: 'L', x: 'X', a: 'A', b: 'B', four: 'F' };
+    const vars = { me: 'M', n: 'N', r: 'R', who: 'w', old: 'O', seat: 'S', city: 'C', crime: 'c', say: 's', gem: 'g', k: 1, all: 5, by: 'B', list: 'L', x: 'X', a: 'A', b: 'B', four: 'F', title: 'T', foe: 'f', crew: 'Q' };
     const walk = (q: unknown): void => {
       if (typeof q === 'string') expect(text.fill(q, vars)).not.toMatch(/[{}]/);
       else if (q && typeof q === 'object') Object.values(q).forEach(walk);

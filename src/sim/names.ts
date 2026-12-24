@@ -10,16 +10,21 @@ const TOWN = ['kent', 'obod', 'qala', 'shahar', 'bozor', 'rabot', 'guzar', 'band
 // Haqiqiy joy nomlari tasodifan chiqib qolmasin: dunyo xayoliy.
 const REAL = new Set(['Turoniya', 'Nuriya', 'Turon', 'Eron', 'Turkiston', 'Xorazm', 'Markent', 'Nurobod', 'Dilobod', 'Karshahar', 'Oshkent']);
 
+const join = (a: string, b: string, tail: string): string => (a + b + tail).replace(/([aiou])[aiou]/g, '$1').replace(/^Nazi/, 'Nozi');
 function make(rng: Rng, tail: string[], used: Set<string>): string {
   for (let i = 0; ; i++) {
-    let name = rng.pick(A) + rng.pick(B) + rng.pick(tail);
+    let name = join(rng.pick(A), rng.pick(B), rng.pick(tail));
     if (i > 200) name += ' ' + (i - 199);
-    name = name.replace(/([aiou])[aiou]/g, '$1');
     if (used.has(name) || REAL.has(name)) continue;
     used.add(name);
     return name;
   }
 }
+/** Chiqishi mumkin bo'lgan hamma nom: tarjimani tekshirish uchun */
+export const allNames = (): Record<'world' | 'realm' | 'minor' | 'town', string[]> => {
+  const all = (tail: string[]) => A.flatMap((a) => B.flatMap((b) => tail.map((t) => join(a, b, t))));
+  return { world: all(WORLD), realm: all(REALM), minor: all(MINOR), town: all(TOWN) };
+};
 /** Dunyoning o'z nomi, urug'idan chiqadi */
 export const worldName = (seed: string) => make(new Rng(hashSeed(`${seed}|nom`)), WORLD, new Set());
 export const realmName = (r: Rng, u: Set<string>) => make(r, REALM, u);

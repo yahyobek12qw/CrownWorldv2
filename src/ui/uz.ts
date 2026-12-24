@@ -1,3 +1,4 @@
+/** Oynalar va xabarlarning o'zbekcha ro'yxatlari. Inglizchasi en.ts da, tuzilishi bir xil. Ekranda words.ts dagi T orqali o'qiladi */
 import type { Deed } from '../sim/league';
 import type { NoteCode, OfferKind, Refusal } from '../sim/sim';
 import { MEMORY, PAY, POP, RISE, SHIP, SITE, SUPPLY, TRUCE, type Building, type Rule, type SiteKind, type SizeId } from '../config';
@@ -108,6 +109,16 @@ export const HELP: [string, string][] = [
   ["Bo'ysundirish", "Kuchsiz davlatdan bo'ysunishni talab qiling: yerini olmasdan oltin va askar olasiz. Uning yeri g'alabaga ham hisoblanadi."],
   ['Yer turi', "O'rmon, botqoq, tog' va daryodan o'tish qimmatroq. Shahar atrofi kuchli himoyalangan."],
   ['Xarita', "Sudrab suring, g'ildirak bilan yaqinlashtiring. WASD ham ishlaydi. H tugmasi yeringizni ko'rsatadi. Bo'sh joy tugmasi: pauza, M: ovozni o'chirish."],
-  ['Maxfiylik', "O'yin qancha o'ynalgani va qayerda to'xtalgani ismsiz sanaladi, shunga qarab o'yin yaxshilanadi. Ism, manzil va boshqa saytlar kuzatilmaydi. Brauzeringizda kuzatmaslik so'rovi yoqilgan bo'lsa, hech narsa sanalmaydi."],
 ];
-export const clock = (s: number): string => { const t = Math.max(0, s); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; };
+/** Hisob ulanmagan bo'lsa, bu mavzu qo'llanmada chiqmaydi */
+export const PRIVACY: [string, string] = ['Maxfiylik', "O'yin qancha o'ynalgani va qayerda to'xtalgani ismsiz sanaladi, shunga qarab o'yin yaxshilanadi. Ism, manzil va boshqa saytlar kuzatilmaydi. Brauzeringizda kuzatmaslik so'rovi yoqilgan bo'lsa, hech narsa sanalmaydi."];
+/** Javob berilgan taklif */
+export const REFUSED: Record<OfferKind, string> = { peace: 'Sulh rad etildi', pact: 'Shartnoma rad etildi', submit: "Bo'ysunish rad etildi", demand: "Bo'ysunishdan bosh tortdi", league: 'Ittifoq rad etildi' };
+/** Kema tugmasi nega ishlamayapti: tugmaga sig'adigan qisqa sabab */
+export const FLEET_WHY: Partial<Record<NoteCode, string>> = { noWay: "Dengiz yo'li yo'q", noCoast: "Qirg'oqda emas", boats: 'Kema band', noTroops: 'Askar yetarli emas', pact: 'Shartnoma kuchda' };
+/** Hujum qilmaslik shartnomasi buzilsa nima bo'ladi */
+export const BREAK_TERMS: string[] = ["Darhol hujum qilish mumkin bo'ladi", "U buni uzoq eslaydi: sulhga qiyin ko'nadi", "Boshqa davlatlar ham sizga ishonmay qo'yadi"];
+export const ASK_TERMS: Partial<Record<OfferKind, string[]>> = {
+  demand: ['U oltinining 30% ini sizga beradi', 'Urushlaringizda yoningizda turadi', "Yeri o'zida qoladi, g'alabangizga hisoblanadi"],
+  submit: ['Oltiningizning 30% ini berasiz', 'U sizni himoya qiladi', "Keyin mustaqillik e'lon qilish mumkin"],
+};

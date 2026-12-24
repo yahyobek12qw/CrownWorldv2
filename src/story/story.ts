@@ -2,19 +2,17 @@ import { TIERS } from '../config';
 import { hashSeed, Rng } from '../sim/rng';
 import type { Nation, Sim, SimEvent } from '../sim/sim';
 import { cast, past } from './cast';
-import {
-  AVENGE, BLAME, BLAME_S, CHAPTER2_SMALL, CHAPTERS, CHILD, CHOICES, DEAL, DEED, END, FALLS, FATE, fill, GEMS, GOAL1_SLOW, GOALS, GROWN, JUDGE, LINES, NAME, NEWS, RESULT, REVEAL, roleLine, ROLES, rude, RUMOR,
-  SAID, SOURCE, TRAITOR_FALLEN, VOUCH, WRONG, type LineKey,
-} from './text';
-import type { Card, Known, Ruler, StoryCommand, StoryState, StoryView } from './types';
+import { BLAME, BLAME_S, CHOICES, FALLS, GROWN, LINES, RESULT, roleLine, rude, VOUCH, type LineKey } from './text';
+import type { Card, Known, Line, Ruler, Said, Slot, StoryCommand, StoryState, StoryView } from './types';
 
-/**
- * Hikoyachi: o'yin voqealarini kuzatib, maktub, bob va solnoma yozadi.
- * Uch qoida: o'yin holatini faqat o'qiydi (yagona istisno: saqlash uchun s.story), o'z tasodifiy sonidan foydalanadi, o'yinni to'xtatmaydi.
- */
 /** Shu vaqtdan keyin yeri kichik bo'lsa ham 2-bob boshlanadi, soniya */
 const SLOW = 420;
 
+/**
+ * Hikoyachi: o'yin voqealarini kuzatib, maktub, bob va solnoma yozadi.
+ * Gapning o'zi emas, matn kaliti yoziladi (types.ts, Line): shuning uchun til o'yin o'rtasida ham almashadi.
+ * Uch qoida: o'yin holatini faqat o'qiydi (yagona istisno: saqlash uchun s.story), o'z tasodifiy sonidan foydalanadi, o'yinni to'xtatmaydi.
+ */
 export class Story {
   readonly st: StoryState;
   /** Ekranga yuboriladigan holat o'zgardi */
@@ -24,7 +22,7 @@ export class Story {
 
   constructor(private sim: Sim) {
     const s = sim.s;
-    if (s.story) { this.st = s.story; this.rng = new Rng(this.st.rng); return; }
+    if (s.story) { this.st = s.story; this.rng = new Rng(this.st.rng); this.modern(); return; }
     this.rng = new Rng(hashSeed(s.opt.seed + '|story'));
     this.st = s.story = {
       rng: 0, cast: false, intro: false, old: past(this.rng, FALLS.length, sim), rulers: [], key: [], traitor: 0, cleared: [], known: '', guessed: 0, words: {}, shards: [],
@@ -38,16 +36,13 @@ export class Story {
   private get time(): number { return this.sim.time; }
   private get share(): number { return this.me.cells / Math.max(1, this.sim.world.land); }
 
-  // ---------- Atash ----------
+  /** 1.9 gacha taqdir o'zbekcha so'z bilan yozilgan: kalitga o'giriladi */
+  private modern(): void {
+    const OLD: Record<string, string> = { surgunda: 'judge.1', zindonda: 'avenge.1', 'qasos olindi': 'avenge.2', 'davlati qulagan': 'gone' }, fate = this.st.fate;
+    for (const id of Object.keys(fate)) fate[+id] = OLD[fate[+id]] ?? (fate[+id] === 'kechirilgan' ? (+id === this.st.traitor ? 'avenge.0' : 'judge.0') : fate[+id]);
+  }
 
-  private who(id: number): string {
-    const r = this.st.rulers[id];
-    return !r ? this.n(id).name : r.role ? `${ROLES[r.role].label} ${r.name}` : `${r.name} ${r.nick}`;
-  }
-  private v(id = 0, more: Record<string, string | number> = {}): Record<string, string | number> {
-    return { me: this.me.name, old: this.st.old.father, seat: this.st.old.seat, ...(id && { n: this.n(id).name, r: this.st.rulers[id]?.name ?? '', who: this.who(id) }), ...more };
-  }
-  private log(text: string): void {
+  private log(text: Said): void {
     this.st.log.push({ t: this.time, text });
     if (this.st.log.length > 80) this.st.log.splice(1, 1);
     this.changed = true;
@@ -61,15 +56,15 @@ export class Story {
 
   // ---------- Kartalar ----------
 
-  private push(c: Partial<Card> & { text: string }): void {
+  private push(c: Partial<Card> & { text: Said }): void {
     const st = this.st, card: Card = { id: st.nextId++, who: 0, hot: false, at: this.time, ...c };
     if (!card.hot && st.queue.length >= 2) return;
     const i = card.hot ? st.queue.findIndex((q) => !q.hot) : -1;
     if (i < 0) st.queue.push(card); else st.queue.splice(i, 0, card);
   }
-  private tell(text: string, more: Partial<Card> = {}): void { this.push({ text, ...more }); }
+  private tell(text: Said, more: Partial<Card> = {}): void { this.push({ text, ...more }); }
   /** Hukmdor gapiradi. Guvohlarning asosiy lahzalarda o'z gapi bor. */
-  private say(id: number, key: LineKey, more: Partial<Card> = {}, vars: Record<string, string | number> = {}): void {
+  private say(id: number, key: LineKey, more: Partial<Card> = {}, vars: Record<string, Slot> = {}): void {
     const r = this.st.rulers[id];
     if (!r) return;
     // Guvoh avval o'zini tanitadi, keyin mayda gaplarini aytadi
@@ -78,10 +73,10 @@ export class Story {
     const text = own && this.once(`${key}${id}`) ? roleLine(r, own) : this.fresh(id, r, key, !!more.hot);
     if (!text) return;
     if (!this.st.met.includes(id)) this.st.met.push(id);
-    this.push({ who: id, text: fill(text, this.v(id, vars)), ...more });
+    this.push({ who: id, text: line(text, id, vars), ...more });
   }
 
-  /** Hali aytilmagan gap, boshqalardan ham eng kam eshitilgani. Hammasi aytib bo'lingan bo'lsa, hukmdor jim turadi. */
+  /** Hali aytilmagan gapning kaliti, boshqalardan ham eng kam eshitilgani. Hammasi aytib bo'lingan bo'lsa, hukmdor jim turadi. */
   private fresh(id: number, r: Ruler, key: LineKey, must: boolean): string {
     const said = this.st.said, all = LINES[r.temper][key], mine = (i: number) => `${id}:${key}${i}`, any = (i: number) => `${r.temper}:${key}${i}`;
     const left = all.map((_, i) => i).filter((i) => must || !said[mine(i)]).sort((a, b) => (said[any(a)] ?? 0) - (said[any(b)] ?? 0));
@@ -89,11 +84,11 @@ export class Story {
     const i = left.length > 1 && (said[any(left[0])] ?? 0) === (said[any(left[1])] ?? 0) ? this.rng.pick(left.slice(0, 2)) : left[0];
     said[mine(i)] = 1;
     said[any(i)] = (said[any(i)] ?? 0) + 1;
-    return all[i];
+    return `LINES.${r.temper}.${key}.${i}`;
   }
 
-  private choose(choice: Card['choice'] & string, who: number, text: string, scene: Card['scene']): void {
-    this.push({ who, text, choice, picks: CHOICES[choice].picks, scene, hot: true });
+  private choose(choice: Card['choice'] & string, who: number, text: Line, scene: Card['scene']): void {
+    this.push({ who, text, choice, scene, hot: true });
   }
 
   command(c: StoryCommand): void {
@@ -111,12 +106,12 @@ export class Story {
   private decide(card: Card, n: number): void {
     const st = this.st, id = card.who, d = st.deeds, k = card.choice!;
     if (!RESULT[k][n]) return;
-    this.log(fill(RESULT[k][n], this.v(id)));
+    this.log(line(`RESULT.${k}.${n}`, id));
     if (k === 'judge') {
-      st.fate[id] = FATE.judge[n];
+      st.fate[id] = `judge.${n}`;
       if (n === 0) { d.pardon++; if (!this.st.done.includes('advisor')) st.done.push('advisor', `a${id}`); this.rumor('pardon'); } else d.exile++;
     } else if (k === 'avenge') {
-      st.fate[id] = FATE.avenge[n];
+      st.fate[id] = `avenge.${n}`;
       if (n === 0) { d.pardon++; this.rumor('forgive'); } else if (n === 1) d.jail++; else { d.avenge++; this.rumor('avenge'); }
     } else if (k === 'child') { d.child = n + 1; st.later.push({ at: this.time + 300, what: 'grown', who: 0 }); } else if (k === 'name') d.name = n + 1;
     else if (k === 'deal' && n === 0) {
@@ -156,8 +151,8 @@ export class Story {
     st.chapter = 1;
     this.testify();
     const t = this.time;
-    this.log(fill(`${FALLS[st.old.fall].night} ${END_OF_ERA}`, this.v()));
-    if (st.key.length) this.tell(fill(late ? NEWS.resume : NEWS.hello, this.v(st.key[0])), { hot: true, title: `1-bob. ${CHAPTERS[1][0]}` });
+    this.log([line(`FALLS.${st.old.fall}.night`), line('END_OF_ERA')]);
+    if (st.key.length) this.tell(line(late ? 'NEWS.resume' : 'NEWS.hello', st.key[0]), { hot: true, title: chapter('CHAPTER', 1) });
     st.key.forEach((who, i) => st.later.push({ at: t + 40 + i * 60, what: 'word', who }));
     st.later.push({ at: t + 900, what: 'clue', who: 0 });
     st.nextAt = t + 2;
@@ -184,13 +179,13 @@ export class Story {
       case 'plot': if (e.to === me) this.say(e.by, 'plot'); break;
       case 'war': {
         const foe = e.a === me ? e.b : e.b === me ? e.a : 0;
-        if (!foe) { if (key(e.a) && key(e.b) && this.once(`w${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`)) this.log(`${cap(this.who(e.a))} va ${this.who(e.b)} o'rtasida urush boshlandi.`); break; }
+        if (!foe) { if (key(e.a) && key(e.b) && this.once(`w${Math.min(e.a, e.b)}-${Math.max(e.a, e.b)}`)) this.log(line('LOG.feud', e.a, { foe: { who: e.b } })); break; }
         if (!ruler(foe)) break;
         st.wars[foe] = (st.wars[foe] ?? 0) + 1;
         if (e.a === me) st.deeds.wars++;
         const old = this.friend(foe) && e.b === me;
-        this.say(foe, e.a === me ? 'warned' : 'war', old ? { scene: 'betrayal', foot: NEWS.betrayal, hot: true } : {});
-        if ((key(foe) && st.wars[foe] <= 2) || old) this.log(e.a === me ? `Siz ${this.who(foe)} bilan urush boshladingiz.` : `${cap(this.who(foe))} sizga urush ochdi.`);
+        this.say(foe, e.a === me ? 'warned' : 'war', old ? { scene: 'betrayal', foot: line('NEWS.betrayal'), hot: true } : {});
+        if ((key(foe) && st.wars[foe] <= 2) || old) this.log(line(e.a === me ? 'LOG.warned' : 'LOG.war', foe));
         this.feel(foe, old ? -4 : -2);
         break;
       }
@@ -199,29 +194,29 @@ export class Story {
         if (!o || !ruler(o)) break;
         const bitter = (st.wars[o] ?? 0) >= 2, first = this.once(`peace${o}`);
         this.feel(o, bitter ? 3 : 1);
-        this.say(o, 'peace', bitter && this.once('oath') ? { scene: 'oath', foot: NEWS.oath, hot: true } : {});
-        if (key(o) && first) this.log(`${cap(this.who(o))} bilan sulh tuzildi.`);
+        this.say(o, 'peace', bitter && this.once('oath') ? { scene: 'oath', foot: line('NEWS.oath'), hot: true } : {});
+        if (key(o) && first) this.log(line('LOG.peace', o));
         break;
       }
       case 'pact': { const o = e.a === me ? e.b : e.b === me ? e.a : 0; if (o && ruler(o)) { this.feel(o, 1); this.say(o, 'pact'); } break; }
       case 'refused': if (e.kind !== 'submit') this.say(e.a, e.kind === 'peace' ? 'noPeace' : e.kind === 'pact' ? 'noPact' : 'noKneel'); break;
       case 'vassal':
-        if (e.lord === me && ruler(e.v)) { st.deeds.vassals++; this.feel(e.v, 1); this.say(e.v, 'kneel', { hot: key(e.v) }); this.log(`${cap(this.who(e.v))} sizga bo'ysundi.`); }
-        else if (e.v === me) { this.say(e.lord, 'lord', { hot: true }); this.log(`Siz ${this.who(e.lord)} hukmiga bo'ysundingiz.`); }
-        else if (key(e.v)) this.log(`${cap(this.who(e.v))} ${this.n(e.lord).name} davlatiga bo'ysundi.`);
+        if (e.lord === me && ruler(e.v)) { st.deeds.vassals++; this.feel(e.v, 1); this.say(e.v, 'kneel', { hot: key(e.v) }); this.log(line('LOG.kneel', e.v)); }
+        else if (e.v === me) { this.say(e.lord, 'lord', { hot: true }); this.log(line('LOG.lord', e.lord)); }
+        else if (key(e.v)) this.log(line('LOG.bent', e.v, { by: { nation: e.lord } }));
         break;
-      case 'free': if (e.lord === me && ruler(e.v)) { this.feel(e.v, -2); this.say(e.v, 'rebel', { hot: true }); this.log(`${cap(this.who(e.v))} sizga qarshi bosh ko'tardi.`); } break;
+      case 'free': if (e.lord === me && ruler(e.v)) { this.feel(e.v, -2); this.say(e.v, 'rebel', { hot: true }); this.log(line('LOG.rebel', e.v)); } break;
       case 'city': if (e.owner === me) st.deeds.cities++; break;
       case 'cityTaken': {
         const town = this.sim.s.cities.find((c) => c.cell === e.cell)?.name ?? '';
-        if (e.by === me && ruler(e.from)) { this.say(e.from, 'lostTown', {}, { city: town }); if (this.once('c:city')) this.clue('city'); }
-        else if (e.from === me && ruler(e.by)) { this.say(e.by, 'tookTown', {}, { city: town }); this.feel(e.by, -1); }
+        if (e.by === me && ruler(e.from)) { this.say(e.from, 'lostTown', {}, { city: { town } }); if (this.once('c:city')) this.clue('city'); }
+        else if (e.from === me && ruler(e.by)) { this.say(e.by, 'tookTown', {}, { city: { town } }); this.feel(e.by, -1); }
         break;
       }
       case 'dead': this.fell(e.n, e.by); break;
-      case 'league': if (e.on === me) this.log(fill(NEWS.leagueLog, { n: e.crew.map((q) => this.n(q).name).join(', ') })); break;
-      case 'betray': if (e.a === me && ruler(e.b)) { this.feel(e.b, -4); this.log(fill(NEWS.betrayLog, this.v(e.b))); } break;
-      case 'rise': this.tell(NEWS.rise, { hot: true, scene: 'oath' }); this.log(NEWS.riseLog); break;
+      case 'league': if (e.on === me) this.log(line('NEWS.leagueLog', 0, { crew: { nation: e.crew } })); break;
+      case 'betray': if (e.a === me && ruler(e.b)) { this.feel(e.b, -4); this.log(line('NEWS.betrayLog', e.b)); } break;
+      case 'rise': this.tell(line('NEWS.rise'), { hot: true, scene: 'oath' }); this.log(line('NEWS.riseLog')); break;
       case 'end': this.finish(e.win); break;
     }
   }
@@ -230,25 +225,25 @@ export class Story {
     const st = this.st, me = this.me.id, r = st.rulers[id];
     if (id === me) return;
     if (!r) {
-      if (by === me && this.time > 40 && this.once('child')) this.choose('child', 0, fill(CHILD, this.v(id)), 'child');
+      if (by === me && this.time > 40 && this.once('child')) this.choose('child', 0, line('CHILD', id), 'child');
       return;
     }
     // Yengilgan davlatdagi toj bo'lagi g'olibga o'tadi
     const to = by || this.sim.s.nations.filter((n) => n.alive && !n.minor).sort((a, b) => b.cells - a.cells)[0]?.id || me;
     for (const q of st.shards) if (q.at === id) q.at = to;
-    st.fate[id] ??= FATE.gone;
+    st.fate[id] ??= 'gone';
     st.queue = st.queue.filter((q) => q.who !== id || q.choice === 'judge' || q.choice === 'avenge');
     if (st.card?.who === id && !st.card.choice) st.card = null;
-    if (!r.role) { if (by === me) { this.say(id, 'dead'); this.log(fill(NEWS.deadLog, this.v(id))); } this.changed = true; return; }
+    if (!r.role) { if (by === me) { this.say(id, 'dead'); this.log(line('NEWS.deadLog', id)); } this.changed = true; return; }
     if (by === me) {
-      const guilty = id === st.traitor, why = st.known ? TRAITOR_FALLEN : roleLine(r, 'why');
+      const guilty = id === st.traitor, why = st.known ? 'TRAITOR_FALLEN' : roleLine(r, 'why');
       if (guilty && !st.known) this.reveal('confess'); else if (!guilty) this.clear(id);
-      const text = guilty ? fill(AVENGE, this.v(id, { say: why })) : fill(JUDGE, this.v(id, { say: roleLine(r, 'fallen') }));
+      const text = guilty ? line('AVENGE', id, { say: line(why) }) : line('JUDGE', id, { say: line(roleLine(r, 'fallen')) });
       this.choose(guilty ? 'avenge' : 'judge', id, text, 'judge');
       if (!guilty && st.cleared.length >= st.key.length - 1) this.reveal('clue');
     } else {
-      this.tell(`${fill(NEWS.dead, this.v(id, { by: this.n(to).name }))}${st.known || st.cleared.includes(id) ? '' : ' ' + fill(NEWS.gone, this.v(id))}`, { hot: true });
-      this.log(fill(NEWS.deadLog, this.v(id)));
+      this.tell([line('NEWS.dead', id, { by: { nation: to } }), ...(st.known || st.cleared.includes(id) ? [] : [line('NEWS.gone', id)])], { hot: true });
+      this.log(line('NEWS.deadLog', id));
     }
     this.changed = true;
   }
@@ -257,15 +252,15 @@ export class Story {
 
   private clear(id: number): void { if (!this.st.cleared.includes(id)) this.st.cleared.push(id); this.changed = true; }
 
-  private clue(from: keyof typeof SOURCE): void {
+  private clue(from: 'tier' | 'city' | 'shard' | 'realm' | 'old'): void {
     const st = this.st, left = st.key.filter((k) => k !== st.traitor && !st.cleared.includes(k));
     if (st.known || !left.length) return;
     // Tirik guvohni oqlash foydaliroq: qulaganlar oxiriga qoladi
-    const live = left.filter((k) => this.n(k).alive), id = this.rng.pick(live.length ? live : left), R = ROLES[st.rulers[id]!.role!];
+    const live = left.filter((k) => this.n(k).alive), id = this.rng.pick(live.length ? live : left);
     this.clear(id);
-    const alibi = fill(R.alibi, this.v(id));
-    this.tell(`${SOURCE[from]} ${alibi}`, { hot: true, scene: 'clue', foot: `${cap(this.who(id))} xoin emas` });
-    this.log(`${alibi} Demak, u xoin emas.`);
+    const alibi = line(`ROLES.${st.rulers[id]!.role}.alibi`, id);
+    this.tell([line(`SOURCE.${from}`), alibi], { hot: true, scene: 'clue', foot: line('WORD.pure', id) });
+    this.log([alibi, line('LOG.innocent')]);
     if (st.cleared.length >= st.key.length - 1) this.reveal('clue');
   }
 
@@ -273,11 +268,11 @@ export class Story {
     const st = this.st, id = st.traitor, live = this.n(id).alive;
     if (st.known || !id) return;
     st.known = how;
-    const crime = FALLS[st.old.fall].crime, text = fill(how === 'clue' && !live ? REVEAL.dead : REVEAL[how], this.v(id, { crime }));
-    this.tell(text, { hot: true, scene: 'traitor', title: 'Xoinning nomi' });
+    const text = line(`REVEAL.${how === 'clue' && !live ? 'dead' : how}`, id, { crime: line(`FALLS.${st.old.fall}.crime`) });
+    this.tell(text, { hot: true, scene: 'traitor', title: line('REVEAL.title') });
     this.log(text);
     if (how !== 'confess') {
-      this.push({ who: id, hot: true, text: roleLine(st.rulers[id]!, 'why'), ...(!live && { foot: 'Undan qolgan maktub' }) });
+      this.push({ who: id, hot: true, text: line(roleLine(st.rulers[id]!, 'why')), ...(!live && { foot: line('REVEAL.letter') }) });
       this.feel(id, -4);
       if (live) st.later.push({ at: this.time + 80, what: 'deal', who: id });
     }
@@ -291,8 +286,8 @@ export class Story {
     this.changed = true;
     if (id === st.traitor) { this.reveal('guess'); return; }
     this.feel(id, -3);
-    this.push({ who: id, hot: true, text: rude(st.rulers[id]!.temper) ? WRONG.sen : WRONG.siz, foot: "Ayblov noto'g'ri chiqdi. Endi faqat dalillarga tayanamiz." });
-    this.log(`Siz ${this.who(id)} haqida adashdingiz.`);
+    this.push({ who: id, hot: true, text: line(rude(st.rulers[id]!.temper) ? 'WRONG.sen' : 'WRONG.siz'), foot: line('WRONG.foot') });
+    this.log(line('LOG.wrong', id));
     this.clear(id);
     if (st.cleared.length >= st.key.length - 1) this.reveal('clue');
   }
@@ -308,7 +303,7 @@ export class Story {
     if (tier > st.tier) {
       st.tier = tier;
       if (tier >= 1 && this.once('c:tier')) this.clue('tier');
-      if (tier >= 2 && this.once('c:realm')) { this.clue('realm'); this.choose('name', 0, NAME, 'scribe'); }
+      if (tier >= 2 && this.once('c:realm')) { this.clue('realm'); this.choose('name', 0, line('NAME'), 'scribe'); }
     }
     // Toj bo'laklari: o'zimizda yoki bizga bo'ysungan davlatda bo'lsa, bizniki
     for (const q of st.shards) {
@@ -316,11 +311,11 @@ export class Story {
       if (mine === q.mine) continue;
       q.mine = mine;
       this.changed = true;
-      const k = st.shards.filter((x) => x.mine).length, all = st.shards.length, vars = { gem: GEMS[q.gem][0], k, all };
-      if (!mine) { this.log(fill(NEWS.lost, vars)); continue; }
+      const k = st.shards.filter((x) => x.mine).length, all = st.shards.length, vars = { gem: line(`GEMS.${q.gem}.0`), k, all };
+      if (!mine) { this.log(line('NEWS.lost', 0, vars)); continue; }
       const whole = k === all;
-      this.tell(whole ? NEWS.whole : fill(NEWS.shard, vars), { hot: true, scene: whole ? 'crown' : 'piece' });
-      this.log(fill(NEWS.shardLog, vars));
+      this.tell(whole ? line('NEWS.whole') : line('NEWS.shard', 0, vars), { hot: true, scene: whole ? 'crown' : 'piece' });
+      this.log(line('NEWS.shardLog', 0, vars));
       if (this.once('c:shard')) this.clue('shard');
     }
     const now = st.later.filter((x) => x.at <= this.time);
@@ -343,11 +338,14 @@ export class Story {
     const c = this.current();
     if (c > st.chapter) {
       st.chapter = c;
-      this.tell(c === 2 && this.share < TIERS[1] ? CHAPTER2_SMALL : CHAPTERS[c][1], { hot: true, title: `${c}-bob. ${CHAPTERS[c][0]}` });
-      this.log(`${c}-bob boshlandi: ${CHAPTERS[c][0]}.`);
+      this.tell(line(c === 2 && this.share < TIERS[1] ? 'CHAPTER2_SMALL' : `CHAPTERS.${c}.1`), { hot: true, title: chapter('CHAPTER', c) });
+      this.log(chapter('LOG.chapter', c));
     }
-    if (this.goal() !== this.lastGoal) this.changed = true;
+    if (JSON.stringify(this.goal()) !== this.lastGoal) this.changed = true;
   }
+
+  /** Ro'yxatdan bittasi */
+  private any(k: string, list: readonly string[], v: Record<string, Slot> = {}): Line { return line(`${k}.${this.rng.pick(list.map((_, i) => i))}`, 0, v); }
 
   private due(what: string, who: number): void {
     const st = this.st;
@@ -355,18 +353,18 @@ export class Story {
       const r = st.rulers[who]!, w = st.words[who];
       if (!this.n(who).alive) return;
       st.met.push(who);
-      const x = w ? fill(this.rng.pick(w.blame ? (rude(r.temper) ? BLAME : BLAME_S) : VOUCH), { x: st.rulers[w.who]!.name }) : '';
-      this.push({ who, hot: true, text: `${this.sim.warOf(this.me.id, who) && x ? '' : roleLine(r, 'hello')} ${x}`.trim(), ...(w && { foot: `${cap(this.who(w.who))}ni ${w.blame ? 'ayblayapti' : 'oqlayapti'}` }) });
+      const x = w ? this.any(!w.blame ? 'VOUCH' : rude(r.temper) ? 'BLAME' : 'BLAME_S', !w.blame ? VOUCH : rude(r.temper) ? BLAME : BLAME_S, { x: { ruler: w.who } }) : null;
+      this.push({ who, hot: true, text: [...(this.sim.warOf(this.me.id, who) && x ? [] : [line(roleLine(r, 'hello'))]), ...(x ? [x] : [])], ...(w && { foot: line(w.blame ? 'WORD.blame' : 'WORD.vouch', w.who) }) });
       if (w) st.done.push(`w${who}`);
     } else if (what === 'clue') this.clue('old');
-    else if (what === 'grown') { const c = st.deeds.child; if (c) { const t = this.rng.pick(GROWN[c - 1]); this.tell(t); this.log(t); } } else if (what === 'deal') {
+    else if (what === 'grown') { const c = st.deeds.child; if (c) { const t = this.any(`GROWN.${c - 1}`, GROWN[c - 1]); this.tell(t); this.log(t); } } else if (what === 'deal') {
       const q = st.shards.find((x) => x.at === who);
       if (!q || !this.n(who).alive || q.mine) return;
       // Urush paytida kelishuv taklif qilinmaydi: keyinroq qayta uriniladi
-      if (this.sim.warOf(this.me.id, who)) st.later.push({ at: this.time + 60, what, who }); else this.choose('deal', who, rude(st.rulers[who]!.temper) ? DEAL.sen : DEAL.siz, 'piece');
+      if (this.sim.warOf(this.me.id, who)) st.later.push({ at: this.time + 60, what, who }); else this.choose('deal', who, line(rude(st.rulers[who]!.temper) ? 'DEAL.sen' : 'DEAL.siz'), 'piece');
     } else if (what.startsWith('rumor:')) {
       const pool = this.sim.s.nations.filter((n) => n.alive && st.rulers[n.id] && !st.rulers[n.id]!.role && !this.sim.warOf(this.me.id, n.id) && st.rulers[n.id]!.temper !== 'fierce' && st.rulers[n.id]!.temper !== 'proud');
-      if (pool.length) this.push({ who: this.rng.pick(pool).id, text: RUMOR[what.slice(6)] });
+      if (pool.length) this.push({ who: this.rng.pick(pool).id, text: line(`RUMOR.${what.slice(6)}`) });
     }
   }
 
@@ -383,64 +381,63 @@ export class Story {
   /** Kichik davlat ham 1-bobda qolib ketmaydi: guvohlar gapirib bo'lgach, qissa davom etadi */
   private heard(): boolean { return this.time > SLOW && !this.st.later.some((q) => q.what === 'word'); }
   private lastGoal = '';
-  private goal(): string {
-    const st = this.st, c = this.current(), away = st.shards.filter((q) => !q.mine).map((q) => q.at), name = (id: number) => this.n(id).name;
-    if (c === 2) return fill(GOALS[2], { n: name(away[0]) });
-    if (c === 4) return fill(GOALS[4], { n: name(st.traitor) });
-    if (c === 5) return fill(GOALS[5], { list: [...new Set(away)].map(name).join(', ') });
-    return c === 1 && this.sim.on('rise') ? GOAL1_SLOW : GOALS[c as 1 | 3 | 6];
+  private goal(): Line {
+    const st = this.st, c = this.current(), away = st.shards.filter((q) => !q.mine).map((q) => q.at);
+    if (c === 1 && this.sim.on('rise')) return line('GOAL1_SLOW');
+    return line(`GOALS.${c}`, c === 2 ? away[0] : c === 4 ? st.traitor : 0, c === 5 ? { list: { nation: [...new Set(away)] } } : {});
   }
 
   // ---------- Yakun ----------
 
   private finish(win: boolean): void {
-    const st = this.st, d = st.deeds, k = Math.max(1, Math.round(this.time / 60)), t = st.traitor, r = st.rulers[t]?.name ?? '', lines: string[] = [];
-    const deed = [
-      [d.avenge ? 3 : 0, DEED.avenge], [d.pardon * 2, DEED.pardon], [st.known === 'guess' ? 3 : 0, DEED.guess], [d.wars / 2, DEED.wars], [d.cities / 2.5, DEED.cities], [d.wars > 3 ? 0 : d.vassals, DEED.vassals], [1, DEED.def],
-    ].sort((a, b) => (b[0] as number) - (a[0] as number))[0][1] as string;
+    const st = this.st, d = st.deeds, k = Math.max(1, Math.round(this.time / 60)), age = { k, years: { years: k } }, t = st.traitor, lines: Line[] = [];
+    const deed = line(`DEED.${([
+      [d.avenge ? 3 : 0, 'avenge'], [d.pardon * 2, 'pardon'], [st.known === 'guess' ? 3 : 0, 'guess'], [d.wars / 2, 'wars'], [d.cities / 2.5, 'cities'], [d.wars > 3 ? 0 : d.vassals, 'vassals'], [1, 'def'],
+    ] as [number, string][]).sort((a, b) => b[0] - a[0])[0][1]}`), said = line(`SAID.${d.name - 1}`);
     if (win) {
-      lines.push(fill(END.win, { k }));
+      lines.push(line('END.win', 0, age));
       const lack = st.shards.filter((q) => !q.mine).length;
-      if (st.shards.length > 1) lines.push(lack ? fill(END.crownPart, { k: lack }) : END.crown);
+      if (st.shards.length > 1) lines.push(lack ? line('END.crownPart', 0, { k: lack }) : line('END.crown'));
       if (t) {
         const f = st.fate[t], T = this.n(t);
-        lines.push(fill(!st.known ? END.traitor.none : f === FATE.avenge[0] ? END.traitor.pardon : f === FATE.avenge[1] ? END.traitor.jail : f === FATE.avenge[2] ? END.traitor.avenge
-          : !T.alive ? END.traitor.gone : T.lord === this.me.id ? END.traitor.vassal : END.traitor.free, { r }));
+        lines.push(line(`END.traitor.${!st.known ? 'none' : f === 'avenge.0' ? 'pardon' : f === 'avenge.1' ? 'jail' : f === 'avenge.2' ? 'avenge' : !T.alive ? 'gone' : T.lord === this.me.id ? 'vassal' : 'free'}`, t));
       }
-      if (d.deal) lines.push(END.deal);
+      if (d.deal) lines.push(line('END.deal'));
       const adv = st.done.find((q) => /^a\d+$/.test(q));
-      if (adv) lines.push(fill(END.advisor, { r: st.rulers[+adv.slice(1)]!.name })); else if (d.child) lines.push(END.child[d.child - 1]);
-      lines.push(d.name ? fill(END.differ, { a: SAID[d.name - 1], b: deed }) : fill(END.only, { b: deed }));
+      if (adv) lines.push(line('END.advisor', +adv.slice(1))); else if (d.child) lines.push(line(`END.child.${d.child - 1}`));
+      lines.push(d.name ? line('END.differ', 0, { a: said, b: deed }) : line('END.only', 0, { b: deed }));
     } else {
-      lines.push(fill(END.lose, { k }), END.loseShard, END.loseHope);
+      lines.push(line('END.lose', 0, age), line('END.loseShard'), line('END.loseHope'));
     }
-    st.end = { win, name: d.name ? SAID[d.name - 1] : deed, lines };
+    st.end = { win, name: d.name ? said : deed, lines };
     st.card = null;
     st.queue = [];
     st.later = [];
-    this.log(win ? 'Siz yangi sulton deb e\'lon qilindingiz.' : 'Davlatingiz tarixda qoldi.');
+    this.log(line(win ? 'LOG.win' : 'LOG.lose'));
     this.changed = true;
   }
 
   view(): StoryView {
     const st = this.st, bond: StoryView['bond'] = {};
     this.changed = false;
-    this.lastGoal = st.cast ? this.goal() : '';
+    const goal = st.cast ? this.goal() : '';
+    this.lastGoal = JSON.stringify(goal);
     for (const [id, m] of Object.entries(st.mood)) if (st.rulers[+id]) { if (m >= 2) bond[+id] = 'friend'; else if (m <= -4 || (st.wars[+id] ?? 0) >= 2) bond[+id] = 'foe'; }
     // Aytilmagan guvohlik va xoin raqami ekranga yuborilmaydi
     const words = Object.fromEntries(Object.entries(st.words).filter(([id]) => st.done.includes(`w${id}`)));
     return {
       intro: st.intro, cast: st.cast, old: st.old, rulers: st.rulers, key: st.key, traitor: st.known ? st.traitor : 0, cleared: st.cleared, known: st.known, guessed: st.guessed, words, shards: st.shards,
-      chapter: st.cast ? this.current() : 0, goal: this.lastGoal, fate: this.fates(), bond, card: st.card, log: st.log, end: st.end,
+      chapter: st.cast ? this.current() : 0, goal, fate: this.fates(), bond, card: st.card, log: st.log, end: st.end,
     };
   }
   private fates(): Record<number, string> {
     const f = { ...this.st.fate };
-    for (const id of this.st.key) if (!f[id] && this.n(id).lord === this.sim.s.player) f[id] = FATE.vassal;
+    for (const id of this.st.key) if (!f[id] && this.n(id).lord === this.sim.s.player) f[id] = 'vassal';
     return f;
   }
 }
 
-const END_OF_ERA = "Otangiz saltanati shu bilan tugadi, sizning hikoyangiz esa boshlandi.";
-const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
+/** id: gap shu davlat haqida, uning va hukmdorining nomi o'zi qo'yiladi */
+const line = (k: string, id = 0, v: Record<string, Slot> = {}): Line => ({ k, ...(id && { id }), ...(Object.keys(v).length && { v }) });
+const chapter = (k: string, c: number): Line => line(k, 0, { k: c, title: line(`CHAPTERS.${c}.0`) });
 export type { Ruler };

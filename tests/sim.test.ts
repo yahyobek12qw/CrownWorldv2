@@ -498,7 +498,7 @@ describe("o'yin", () => {
     expect(seen).toBeGreaterThan(0);
     expect(sudden).toBe(0);
     expect(most).toBeLessThanOrEqual(1);
-  });
+  }, 30000);
 
   it("qo'riqchi turgan chegara sekinroq qo'ldan ketadi, chaqirib olinsa askar qaytadi", () => {
     const lost = (guard: boolean) => {

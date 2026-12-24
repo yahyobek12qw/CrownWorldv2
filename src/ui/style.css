@@ -44,6 +44,7 @@ button.sq { width: 26px; height: 26px; padding: 0; background: none; font-size: 
 
 /* Menyu */
 .menu { position: absolute; right: 48px; top: 36px; bottom: 30px; width: 448px; padding: 0 4px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; } .menu > * { flex: none; }
+.langs { display: flex; border: 1.5px solid var(--lapis); } .langs button { flex: 1; padding: 6px 4px; background: none; font-size: 16px; color: var(--lapis); } .langs button.on { background: var(--lapis); color: #fff8ee; } .modal > .langs { margin: 0 10px 8px; }
 nav { display: flex; gap: 22px; } nav button { background: none !important; padding: 3px 0 5px; font-size: 17px; color: var(--mid); border-bottom: 3px solid transparent; } nav button:hover { color: var(--ink); } nav .on { color: var(--rubric); border-color: var(--red); }
 .lead { margin: 0; font-size: 18.5px; line-height: 1.4; } .lead i { float: left; font: 700 82px/78px var(--hand); color: var(--red); padding-right: 12px; height: 76px; margin-top: -8px; }
 .realm { display: flex; gap: 16px; align-items: center; position: relative; } .realm > .pennant { overflow: visible; } .realm label { flex: 1; min-width: 0; } .realm label small { display: block; font-size: 14.5px; } .realm input { width: 100%; background: none; border: 0; border-bottom: 1.5px solid var(--lapis); font: 700 26px/1.45 var(--hand); padding: 0; user-select: text; -webkit-user-select: text; }
