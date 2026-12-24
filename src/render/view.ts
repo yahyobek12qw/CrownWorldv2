@@ -48,6 +48,16 @@ const PULL_CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="h
 /** Barmoq shuncha vaqt qimirlamay tursa, surish xaritani emas, strelkani tortadi */
 const HOLD = 220;
 
+/** Brauzer WebGL bermadi: xarita chizib bo'lmaydi, o'yinchiga sababi aytiladi */
+export class NoWebgl extends Error {}
+function webgl(): boolean {
+  try {
+    const c = document.createElement('canvas'), g = c.getContext('webgl2') ?? c.getContext('webgl');
+    g?.getExtension('WEBGL_lose_context')?.loseContext(); // sinov uchun ochilgani xarita uchun joy band qilib turmasin
+    return !!g;
+  } catch { return false; }
+}
+
 export class MapView {
   readonly app = new Application();
   private root = new Container();
@@ -143,6 +153,7 @@ export class MapView {
   constructor(private client: Client) {}
 
   async init(host: HTMLElement): Promise<void> {
+    if (!webgl()) throw new NoWebgl();
     await Promise.all([document.fonts.load(`400 48px "${NAME_FONT}"`), document.fonts.load(`700 24px "${LABEL_FONT}"`)]);
     // Mayda yozuv tiniq chiqishi uchun atlas ekran pikselida chiziladi
     BitmapFontManager.defaultOptions.resolution = Math.min(4, (window.devicePixelRatio || 1) * uiScale());

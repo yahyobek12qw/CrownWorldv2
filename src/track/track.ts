@@ -89,7 +89,7 @@ class Track {
     this.seed = seed;
     const list = read<Record<string, Known>>(GAMES, {});
     delete list[seed];
-    // Oxirgi 8 ta o'yin yetarli: saqlash joylari 4 ta
+    // Oxirgi 8 ta o'yin yetarli: saqlash joylari 5 ta
     write(GAMES, Object.fromEntries([...Object.entries(list).slice(-7), [seed, { ...this.game!, real: Math.round(this.real) }]]));
   }
   private send(): void {

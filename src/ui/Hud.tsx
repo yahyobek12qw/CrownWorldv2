@@ -160,6 +160,7 @@ export function NationCard({ client, id, cell, from, share, close }: { client: C
       {!info.minor && <div className="ruler"><Portrait face={client.face(id)} size={76} /><span><small>Aholi</small><b>{short(n.pop)}</b><small>Yer</small><b>{((n.cells / client.world!.land) * 100).toFixed(1)}%</b></span><Flag id={id} color={info.color} crest={client.crest(id)} h={72} /></div>}
       <RulerLine client={client} id={id} />
       <p className="forces"><Icon n="soldier" size={17} />Qo'shini <b>{short(n.ready + n.away)}</b><i />sizniki <b>{short(me.ready + me.away)}</b></p>
+      {client.camp(id) * client.world!.land > n.cells && <p className="note">Tobelari bilan birga yeri <b>{(client.camp(id) * 100).toFixed(1)}%</b>. 60% ga yetgan davlat yutadi.</p>}
       {f.sites.filter((q) => q.owner === id).sort((a, b) => Number(b.cell === cell) - Number(a.cell === cell)).slice(0, 2).map((q) => <SiteLine key={q.cell} q={q} />)}
       {bound ? <>
         {vassal && <p className="note">Oltinining {VASSAL.tribute * 100}% ini to'laydi, urushda yoningizda.</p>}
