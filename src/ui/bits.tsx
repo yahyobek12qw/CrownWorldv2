@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { L } from '../lang/lang';
 import { SITE_ICON } from '../render/siteicons';
 import type { Client } from '../worker/client';
 import { Emblem, Portrait } from './art';
@@ -97,7 +98,7 @@ export function Panel({ title, children, className = '', onClose, open = true, o
         <header>
           <span>{title}</span>
           {onFold && <Fold open={open} onClick={onFold} />}
-          {onClose && <button className="sq" onClick={onClose} aria-label="Yopish">×</button>}
+          {onClose && <button className="sq" onClick={onClose} aria-label={L('Yopish', 'Close')}>×</button>}
         </header>
       )}
       {open && children}
@@ -105,7 +106,7 @@ export function Panel({ title, children, className = '', onClose, open = true, o
   );
 }
 export function Fold({ open, onClick }: { open: boolean; onClick: () => void }) {
-  return <button className="sq" onClick={onClick} aria-expanded={open} aria-label={open ? "Yig'ish" : 'Ochish'}><i className={open ? 'up' : 'dn'} /></button>;
+  return <button className="sq" onClick={onClick} aria-expanded={open} aria-label={open ? L("Yig'ish", 'Collapse') : L('Ochish', 'Expand')}><i className={open ? 'up' : 'dn'} /></button>;
 }
 
 /** Kim gapiryapti: hukmdor yuzi, burchagida davlat qalqoni. Mayda bekliklarda faqat qalqon */

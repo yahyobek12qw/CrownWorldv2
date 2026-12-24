@@ -21,13 +21,14 @@ npm run build    # dist/ papkasi
 | --- | --- |
 | `src/config.ts` | Barcha o'yin sonlari: o'sish, jang, narx, qiyinlik, xarita hajmi |
 | `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita (`worldgen4` faqat 1.0 gacha saqlangan o'yinlar uchun), `relief` tog' soyasi va dengiz tubi, `sim` mexanika, `trade` shahar va savdo, `sites` noyob joylar, `pockets` uzilgan parchalar, `ai` raqiblar |
-| `src/story/` | Qissa: `cast` hukmdorlar, `story` voqealar, `text` matnlar. O'yin hisobini faqat o'qiydi, unga hech narsa yozmaydi |
+| `src/story/` | Qissa: `cast` hukmdorlar, `story` voqealar, `text` va `text.en` matnlar, `tell` ularni hozirgi tilda o'qiydi. O'yin hisobini faqat o'qiydi, unga hech narsa yozmaydi |
+| `src/lang/` | Til: `lang` tanlov va `L(uz, en)`, `names` joy va odam nomlarining inglizchasi |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
 | `src/sound/` | Ovoz: `cues` qaysi voqeada qaysi tovush, `score` musiqa tartibi, `sound` brauzerda chalish, `listen` o'yinga ulanishi, `sheet` bo'laklarning fayldagi joyi |
 | `src/track/` | Ismsiz hisob: o'yin qancha o'ynalgani, xatolar va o'yinchi fikri. "Meni kuzatma" yoqilgan brauzerda hech narsa yubormaydi |
 | `server/`, `api/` | Vercel funksiyalari: `/api/hit` xabarlarni bazaga yozadi, `/api/natija` natijalar sahifasi. O'yin ularsiz ham ishlaydi |
-| `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
+| `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. Matnlar `uz.ts` va `en.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
 
 Ko'rinish qo'lyozma miniatyurasidan olingan: qog'oz, lojuvard, zarhal va qizil siyoh. Xarita hoshiyali rasm ichida, hamma sonlar yonidagi sahifada, telefonda esa pastda.
 
@@ -38,6 +39,8 @@ Daraja qoidasi: "Oson" va "O'rta"da raqib davlatlarning aholisi, oltini va askar
 G'alaba: davlat o'z yeri va tobelarining yeri bilan birga quruqlikning 60% ini (`WIN_SHARE`) olsa, yutadi. Raqib 40% va 50% ga yetganda (`REIGN`) o'yinchi ogohlantiriladi. Shartnoma ostida urush bo'lmaydi: sulh, shartnoma yoki bo'ysunish ikkala tomonning tobelari orasidagi urushni ham shu zahoti tugatadi. Xaroba yer bilan birga yangi egasiga o'tadi, raqiblar ham uni o'yinchi bilan bir xil narxda tiklaydi.
 
 Saqlash: `auto` joyiga o'yin o'zi yozadi (har 45 soniyada va sahifadan chiqilganda). Boshqa partiya boshlansa, undagi tugamagan o'yin `oldingi` joyiga ko'chadi, u ham band bo'lsa, menyu avval so'raydi. 1-3 joylarga faqat o'yinchi yozadi. Sahifa yashirinsa, o'yin to'xtaydi.
+
+Til qoidasi: o'yin o'zbekcha ochiladi, ikkinchi tili inglizcha, ekrandagi har yozuv ikkala tilda bo'ladi. Qisqa yozuv joyida `L("Hujum", 'Attack')` ko'rinishida, ro'yxatlar `src/ui/uz.ts` va `en.ts` da, qissa `src/story/text.ts` va `text.en.ts` da. Hisob, qissa holati va saqlovga tayyor gap yozilmaydi, faqat kod yoki matn kaliti yoziladi: til o'yin o'rtasida ham almashadi. Nomlar hisobda o'zbekcha turadi. `tests/lang.test.ts` tarjimasi yo'q yozuvni topib beradi. Inglizcha havola: `/?lang=en`.
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 

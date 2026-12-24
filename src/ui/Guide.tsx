@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { Client } from '../worker/client';
 import type { MapView } from '../render/view';
 import { Panel } from './bits';
+import { L } from '../lang/lang';
 import { full } from './scale';
 import { citySpot, landSpot, siteSpot, type Land } from './spots';
-import { SITE_TEXT } from './uz';
+import { T } from './words';
 
 const KEY = 'crownworld2.guide';
 /** Ko'rsatmalar birinchi marta o'zi chiqadi, tugatilsa yoki yopilsa, qayta chiqmaydi */
@@ -63,23 +64,23 @@ export function Guide({ client, view, ui, share, building, start, step, setStep,
   }, [step, share]);
   useEffect(() => { if (step === LAST) keepGuide(false); }, [step]);
 
-  const where: Aim | null = step === 1 ? { cell: start, text: 'Shu yerni bosing' } : step === 2 ? { cell: aim.current, text: "Bo'sh yerni bosing" } : step === 4 ? { cell: aim.current, text: 'Shuni bosing' }
-    : step === 5 && building ? { cell: aim.current, text: 'Shu yer qulay' } : step === 5 && rich ? { at: '.acts .main', text: 'Shu tugmani bosing' } : null;
+  const where: Aim | null = step === 1 ? { cell: start, text: L('Shu yerni bosing', 'Tap here') } : step === 2 ? { cell: aim.current, text: L("Bo'sh yerni bosing", 'Tap this empty land') } : step === 4 ? { cell: aim.current, text: L('Shuni bosing', 'Tap this') }
+    : step === 5 && building ? { cell: aim.current, text: L('Shu yer qulay', 'A good spot') } : step === 5 && rich ? { at: '.acts .main', text: L('Shu tugmani bosing', 'Tap this button') } : null;
   useEffect(() => { target.current = where?.cell ?? -1; });
   useEffect(() => () => { target.current = -1; }, [target]);
-  const say: [string, string] | null = step === 2 ? ['Yer oling', "Belgilangan bo'sh yerni bosing. Askarlar o'zi borib egallaydi."]
-    : step === 3 ? ['Kuchni tanlang', "Qizil chiziqni suring: har bosishda askarning shuncha qismi ketadi. Qolgani uyda yerni qo'riqlaydi."]
-    : step === 4 ? [site ? `${SITE_TEXT[site.kind][0]} yaqin` : 'Noyob joyni oling', `Belgisini bosing, askarlar o'sha tomonga yuradi. ${site ? SITE_TEXT[site.kind][2] : ''}`]
-    : step === 5 && !building ? ['Shahar quring', rich ? "Oltin yetdi. Belgilangan “Shahar” tugmasini bosing." : "Shahar aholini ko'paytiradi va oltin keltiradi. Oltin yig'ilguncha yana bo'sh yer oling."]
-    : step === LAST ? ["Endi yo'l sizniki", "Quruqlikning 60% ini birlashtirsangiz, yangi sulton bo'lasiz. Qo'shni davlatni bossangiz, shartnoma, urush va bo'ysundirish oynasi ochiladi."] : null;
+  const say: [string, string] | null = step === 2 ? [L('Yer oling', 'Take land'), L("Belgilangan bo'sh yerni bosing. Askarlar o'zi borib egallaydi.", 'Tap the marked empty land. Your soldiers will go and take it on their own.')]
+    : step === 3 ? [L('Kuchni tanlang', 'Choose your strength'), L("Qizil chiziqni suring: har bosishda askarning shuncha qismi ketadi. Qolgani uyda yerni qo'riqlaydi.", 'Move the red slider: that share of your soldiers goes out with every tap. The rest stay home and guard your land.')]
+    : step === 4 ? [site ? L(`${T.SITE_TEXT[site.kind][0]} yaqin`, `${T.SITE_TEXT[site.kind][0]} nearby`) : L('Noyob joyni oling', 'Take the landmark'), `${L("Belgisini bosing, askarlar o'sha tomonga yuradi.", 'Tap its mark and your soldiers will head that way.')} ${site ? T.SITE_TEXT[site.kind][2] : ''}`]
+    : step === 5 && !building ? [L('Shahar quring', 'Build a city'), rich ? L('Oltin yetdi. Belgilangan “Shahar” tugmasini bosing.', 'You have enough gold. Tap the marked “City” button.') : L("Shahar aholini ko'paytiradi va oltin keltiradi. Oltin yig'ilguncha yana bo'sh yer oling.", 'A city brings more people and more gold. While the gold adds up, take more empty land.')]
+    : step === LAST ? [L("Endi yo'l sizniki", 'The road is yours'), L("Quruqlikning 60% ini birlashtirsangiz, yangi sulton bo'lasiz. Qo'shni davlatni bossangiz, shartnoma, urush va bo'ysundirish oynasi ochiladi.", 'Unite 60% of the land and you will be the new sultan. Tap a neighboring realm to open its window: pacts, war and vassals are there.')] : null;
   return <>
     {where && (where.at || (where.cell ?? -1) >= 0) && <Beacon key={`${step}${where.at ?? ''}`} view={view} ui={ui} aim={where} />}
     {say && (
-      <Panel className="guide" title={<><b>{say[0]}</b><span className="dots" aria-label={`${Math.min(step, 5)}-ko'rsatma, jami 5 ta`}>{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n < step ? 'done' : n === step ? 'cur' : ''} />)}</span></>} onClose={() => onEnd(step < LAST)}>
+      <Panel className="guide" title={<><b>{say[0]}</b><span className="dots" aria-label={L(`${Math.min(step, 5)}-ko'rsatma, jami 5 ta`, `Step ${Math.min(step, 5)} of 5`)}>{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n < step ? 'done' : n === step ? 'cur' : ''} />)}</span></>} onClose={() => onEnd(step < LAST)}>
         <p>{say[1]}</p>
-        {step === 5 && !rich && <div className="save"><i><i style={{ width: `${Math.min(100, (gold / f.cityPrice) * 100)}%` }} /></i><span>{full(gold)} / {full(f.cityPrice)} oltin</span></div>}
-        {step === 3 && <button className="gold" onClick={() => setOk(true)}>Tushunarli</button>}
-        {step === LAST && <button className="gold" onClick={() => onEnd(false)}>Davom etish</button>}
+        {step === 5 && !rich && <div className="save"><i><i style={{ width: `${Math.min(100, (gold / f.cityPrice) * 100)}%` }} /></i><span>{full(gold)} / {full(f.cityPrice)} {L('oltin', 'gold')}</span></div>}
+        {step === 3 && <button className="gold" onClick={() => setOk(true)}>{L('Tushunarli', 'Got it')}</button>}
+        {step === LAST && <button className="gold" onClick={() => onEnd(false)}>{L('Davom etish', 'Continue')}</button>}
       </Panel>
     )}
   </>;
