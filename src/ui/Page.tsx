@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
-import { POP, VASSAL } from '../config';
-import { realmsTotal } from '../sim/sim';
+import { POP, REIGN, VASSAL } from '../config';
+import { campLand, realmsTotal } from '../sim/sim';
 import type { Site } from '../sim/sites';
 import { TONE, type Client } from '../worker/client';
 import { Icon, Pennant, Shield } from './bits';
@@ -160,7 +160,7 @@ function SiteRow({ q, go, owner }: { q: Site; go: (cell: number) => void; owner?
 function Realms({ client, focus, go }: { client: Client; focus: (n: number) => void; go: (cell: number) => void }) {
   const [tab, setTab] = useState<'realms' | 'sites'>('realms');
   const { live, nations, player } = client, f = client.frame!, land = client.world!.land, w = client.world!.w;
-  const rank = live.filter((n) => n.alive && !nations[n.id].minor).sort((a, b) => b.cells - a.cells);
+  const rank = live.filter((n) => n.alive && !nations[n.id].minor).sort((a, b) => b.cells - a.cells), camp = campLand(live);
   const l = client.labels.find((q) => q.n === player), far = (q: Site) => (l ? Math.hypot((q.cell % w) - l.x, Math.floor(q.cell / w) - l.y) : 0);
   const mine = f.sites.filter((q) => q.owner === player), other = f.sites.filter((q) => q.owner !== player).sort((a, b) => far(a) - far(b));
   return (
@@ -171,6 +171,8 @@ function Realms({ client, focus, go }: { client: Client; focus: (n: number) => v
           <button key={n.id} className={n.id === player ? 'self' : ''} onClick={() => focus(n.id)}>
             <em>{i + 1}</em><Pennant color={client.shade(n.id)} w={9} h={13} />
             <b>{nations[n.id].name}{!i && <Icon n="crown" size={11} />}{f.pacts.some((q) => q.with === n.id) && <Icon n="pact" size={11} />}</b><span>{((n.cells / land) * 100).toFixed(1)}%</span><span>{short(n.pop)}</span>
+            {/* G'alaba tobelar yeri bilan birga hisoblanadi, shuning uchun yig'indi ham ko'rinib turadi */}
+            {camp[n.id] > n.cells && <small className={n.id !== player && camp[n.id] >= land * REIGN.warn[0] ? 'bad' : ''}>tobelari bilan birga {((camp[n.id] / land) * 100).toFixed(1)}%</small>}
           </button>
         ))}</div>
         <footer>{client.colorful ? `${realmsTotal(client.opt!)} davlatdan ${rank.length} tasi turibdi` : ([['me', 'siz'], ['foe', 'dushman'], ['ally', "ittifoqchi"], ['none', 'betaraf']] as const).map(([k, t]) => <span key={k}><i style={{ background: hex(k === 'me' ? client.shade(player) : TONE[k]) }} />{t}</span>)}</footer>
@@ -183,15 +185,17 @@ function Realms({ client, focus, go }: { client: Client; focus: (n: number) => v
 }
 
 /** Xarita ustidagi yurishlar: hujum, qamal, kema, tayyorgarlik va shartnomalar */
-export function Orders({ client, share, go, recall }: { client: Client; share: number; go: (x: number, y: number) => void; recall: (id: number) => void }) {
+export function Orders({ client, share, go, focus, recall }: { client: Client; share: number; go: (x: number, y: number) => void; focus: (id: number) => void; recall: (id: number) => void }) {
   const f = client.frame!, me = client.live[client.player], w = client.world!.w, mine = client.player, name = (n: number) => client.nations[n].name;
   /** Sulh oxirgi marta qachon so'ralgan: ketma-ket so'rab bo'lmaydi */
   const asked = useRef<Record<number, number>>({});
   const flag = (n: number) => n > 0 && <Pennant color={client.shade(n)} w={8} h={11} />;
   const soon = f.pacts.filter((q) => q.left < 30), calm = f.pacts.length - soon.length;
   const back = (id: number) => <button className="guard back" onClick={() => recall(id)} title="Askar uyga qaytadi">Qaytarish</button>;
+  const near = client.live.filter((n) => n.alive && n.id !== mine && !client.nations[n.id].minor && client.camp(n.id) >= REIGN.warn[0]);
   return (
     <div className="orders">
+      {!f.over && near.map((n) => <span key={`r${n.id}`} className="order plot"><button onClick={() => focus(n.id)} title={`${client.campName(n.id)} quruqlikning ${(client.camp(n.id) * 100).toFixed(1)}% ini egallagan. 60% ga yetsa, siz yutqazasiz`}><Icon n="crown" size={14} />{name(n.id)}: {Math.floor(client.camp(n.id) * 100)}% yer <em>60% da yutadi</em></button></span>)}
       {f.plots.filter((q) => q.to === mine || client.live[q.to]?.lord === mine).map((q) => (
         <span key={`p${q.from}`} className="order plot"><button onClick={() => go(q.cell % w, Math.floor(q.cell / w))} title={q.site ? `Maqsadi: ${SITE_TEXT[q.site][0]}` : q.sea ? 'Dengizdan hujumga tayyorlanmoqda' : "Chegarada qo'shin to'playapti"}><Icon n="alarm" size={14} />{q.site && <Icon n={q.site} size={14} />} {name(q.from)} hujumga tayyor <em>{clock(q.left)}</em></button>
           {client.owner[q.cell] === mine && me.ready * share >= 10 && <button className="guard" onClick={() => client.cmd({ t: 'post', cell: q.cell, share })} title={`${short(me.ready * share)} askarni shu yerga qo'yish`}>Himoyalash</button>}</span>

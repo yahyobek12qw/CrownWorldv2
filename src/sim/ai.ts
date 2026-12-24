@@ -1,5 +1,5 @@
 import { DIFFICULTY, T, type Building } from '../config';
-import type { Nation, Sim } from './sim';
+import type { City, Nation, Sim } from './sim';
 import type { Site } from './sites';
 import { blocked, build, buildPrice } from './trade';
 
@@ -28,7 +28,9 @@ export function think(sim: Sim, n: Nation): void {
   }
 
   if (s.over && rng.next() < 0.5) return;
-  if (n.gold > sim.cityPrice(n)) buildCity(sim, n);
+  const ruin = n.gold > sim.restorePrice(n) ? safeRuin(sim, n) : undefined;
+  if (ruin) sim.restore(n, ruin);
+  else if (n.gold > sim.cityPrice(n)) buildCity(sim, n);
   else if (rng.next() < 0.25) improve(sim, n);
 
   // 2. Hujumga javob
@@ -190,6 +192,14 @@ function edgeCell(sim: Sim, n: Nation, to: number, near = -1): number {
   }
   return best;
 }
+
+/** O'z yeridagi eng yirik bo'la oladigan xaroba. Yonida jang ketayotgani tiklanmaydi: u yana vayron bo'ladi */
+function safeRuin(sim: Sim, n: Nation): City | undefined {
+  let best: City | undefined;
+  for (const c of sim.s.cities) if (c.ruin && c.owner === n.id && (!best || c.room > best.room) && !sim.s.attacks.some((a) => a.to === n.id && !a.home && Math.hypot(a.hx - (c.cell % sim.w), a.hy - ((c.cell / sim.w) | 0)) < RUIN_CALM)) best = c;
+  return best;
+}
+const RUIN_CALM = 40;
 
 function buildCity(sim: Sim, n: Nation): void {
   const bw = n.x1 - n.x0 + 1, bh = n.y1 - n.y0 + 1;

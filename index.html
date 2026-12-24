@@ -9,6 +9,27 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Tojnoma ishlashi uchun brauzerda JavaScript yoqilgan bo'lishi kerak.</noscript>
+    <script>
+      // O'yin fayli yuklanmasa yoki ochilishida xato chiqsa, bo'sh sahifa o'rnida sababi ko'rinadi
+      (function () {
+        function say(why) {
+          var root = document.getElementById('root');
+          if (root.firstChild) return;
+          var box = document.createElement('div'), text = document.createElement('p'), more = document.createElement('small'), again = document.createElement('button');
+          box.style.cssText = 'max-width:420px;margin:18vh auto 0;padding:0 20px;font:17px/1.4 system-ui,sans-serif;color:#1d2350';
+          text.textContent = "Tojnoma ochilmadi. Internetni tekshirib, sahifani qayta oching. Yordam bermasa, brauzerni yangilang yoki boshqa brauzerda oching.";
+          more.textContent = why;
+          again.textContent = 'Qayta ochish';
+          again.style.cssText = 'display:block;margin-top:16px;padding:11px 18px;border:0;background:#1f3690;color:#fff3df;font:inherit';
+          again.onclick = function () { location.reload(); };
+          box.append(text, more, again);
+          root.append(box);
+        }
+        addEventListener('error', function (e) { if (e.message) say(e.message); else if (e.target && e.target.tagName === 'SCRIPT') say("O'yin fayli yuklanmadi."); }, true);
+        addEventListener('unhandledrejection', function (e) { say(String(e.reason)); });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

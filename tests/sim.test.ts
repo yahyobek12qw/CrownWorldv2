@@ -4,6 +4,7 @@ import { oldWorld } from '../src/sim/worldgen4';
 import { holdOf, Sim, type SimOptions } from '../src/sim/sim';
 import { build, buildPrice } from '../src/sim/trade';
 import { placeSites } from '../src/sim/sites';
+import { think } from '../src/sim/ai';
 import { DIFFICULTY, SITE, SITE_COUNT, type SiteKind } from '../src/config';
 
 const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficulty: 1, name: 'Men', color: 0xffffff };
@@ -338,6 +339,115 @@ describe("o'yin", () => {
     s.rebel(b);
     expect(b.lord).toBe(0);
     expect(s.warOf(2, 3)).toBeTruthy();
+  });
+
+  /** duel maydoniga yana ikki davlat: 4 o'ngda (3 ga yondosh), 5 chapda (2 ga yondosh) */
+  const four = () => {
+    const q = duel(20000, 20000), { s } = q;
+    for (const [id, x0] of [[4, 400], [5, 100]]) {
+      const n = s.s.nations[id];
+      Object.assign(n, { alive: true, minor: false, cells: 0, fert: 0, pop: 1e5, ready: 20000 });
+      for (let y = 100; y < 200; y++) for (let x = x0; x < x0 + 100; x++) s.give(y * s.w + x, id);
+    }
+    s.census();
+    return q;
+  };
+  const fighting = (s: Sim) => s.s.attacks.filter((q) => q.to && !q.home).map((q) => `${q.from}>${q.to}`).sort();
+
+  it("sulh ikkala tomonning tobe davlatlariga ham tegishli: shartnoma ostida hech kim jang qilmaydi", () => {
+    // 4 davlat 3 ga tobe. 2 davlat 5 ga tobe, ya'ni urushayotgan tomonlardan biri hukmdor emas
+    const { s } = four(), at = (x: number) => 150 * s.w + x;
+    s.s.nations[4].lord = 3;
+    s.s.nations[2].lord = 5;
+    s.attack(3, 2, 5000, at(290));
+    s.attack(2, 3, 5000, at(310));
+    s.attack(4, 2, 5000, at(290));
+    s.attack(5, 3, 5000, at(310));
+    expect(fighting(s)).toEqual(['2>3', '3>2', '4>2', '5>3']);
+    s.makePeace(2, 3);
+    // 5 bilan 3 ning urushi alohida: u bilan hali hech kim yarashmagan
+    expect(fighting(s)).toEqual(['5>3']);
+    expect(s.warOf(4, 2)).toBeFalsy();
+    s.makePeace(5, 3);
+    expect(fighting(s)).toEqual([]);
+    expect(s.s.wars.length).toBe(0);
+  });
+
+  it("bo'ysungan davlat o'z tobelarini ham olib keladi: yangi hukmdor bilan urushi shu zahoti to'xtaydi", () => {
+    const { s } = four();
+    s.s.nations[5].lord = 2;
+    s.attack(3, 2, 5000, 150 * s.w + 290);
+    s.attack(3, 5, 5000, 150 * s.w + 190);
+    (s as unknown as { subdue(v: number, l: number): void }).subdue(2, 3);
+    expect(s.s.nations[5].lord).toBe(3);
+    expect(fighting(s)).toEqual([]);
+    expect(s.s.wars.length).toBe(0);
+  });
+
+  it("xaroba yer bilan birga yangi egasiga o'tadi, uni endi yangi egasi tiklaydi", () => {
+    const { s, a, b } = duel(30000, 1000), cell = 150 * s.w + 315;
+    b.gold = 1e4;
+    s.found(b, cell);
+    const c = s.s.cities[0];
+    Object.assign(c, { ruin: true, pop: 0 });
+    (s as unknown as { markFort(c: unknown): void }).markFort(c);
+    s.attack(2, 3, 25000, cell); a.ready = 5000;
+    for (let t = 0; t < 900 && s.s.owner[cell] !== 2; t++) s.step();
+    expect(s.s.owner[cell]).toBe(2);
+    expect(c.owner).toBe(2);
+    // Eski egasi begona yerdagi xarobani tiklay olmaydi
+    s.s.player = 3;
+    b.gold = 5000;
+    s.command({ t: 'rebuild', cell });
+    expect(c.ruin).toBe(true);
+    // Eski saqlovda egasi eskirib qolgan xaroba ochilganda to'g'rilanadi
+    const old = structuredClone(s.s);
+    old.cities[0].owner = 3;
+    expect(new Sim(s.world, opt, old).s.cities[0].owner).toBe(2);
+    s.s.player = 2;
+    a.gold = 5000;
+    s.command({ t: 'rebuild', cell });
+    expect(c.ruin).toBe(false);
+    expect(a.gold).toBeLessThan(5000);
+  });
+
+  it("raqib ham xarobasini tiklaydi, lekin yonida jang ketayotgan bo'lsa kutadi", () => {
+    const { s, a, b } = duel(1000, 20000), cell = 150 * s.w + 320;
+    b.gold = 1e4;
+    s.found(b, cell);
+    const c = s.s.cities[0];
+    Object.assign(c, { ruin: true, pop: 0 });
+    (s as unknown as { markFort(c: unknown): void }).markFort(c);
+    a.ready = 3000;
+    s.attack(2, 3, 2000, cell);
+    b.gold = 700; // yangi shaharga yetmaydi, xarobani tiklashga yetadi
+    b.founded = 3;
+    think(s, b);
+    expect(c.ruin).toBe(true);
+    s.makePeace(2, 3);
+    run(s, 6);
+    b.gold = 700;
+    think(s, b);
+    expect(c.ruin).toBe(false);
+    expect(b.gold).toBeLessThan(200);
+  });
+
+  it("raqib tobelari bilan birga 40% va 50% yerga yetsa, har chegarada bir marta ogohlantiriladi", () => {
+    const { s } = four(), land = s.world.land, seen: number[] = [];
+    s.s.player = 5;
+    s.s.nations[5].human = true;
+    s.s.nations[4].lord = 3;
+    // Yerning o'zi emas, ulush muhim: ikki davlat birga qancha bo'lsa, shuncha hisoblanadi
+    const at = (share: number) => { s.world.land = Math.round(20000 / share); s.census(); for (const e of s.events) if (e.k === 'reign') seen.push(e.share); s.events = []; };
+    at(0.3); expect(seen).toEqual([]);
+    at(0.41); at(0.42); at(0.43); expect(seen).toEqual([0.4]);
+    at(0.39); at(0.41); expect(seen).toEqual([0.4]); // chegarada tebranish qayta ogohlantirmaydi
+    const c = new Sim(s.world, opt, structuredClone(s.s));
+    expect(c.events).toEqual([]); // saqlov ochilganda takrorlanmaydi
+    at(0.52); expect(seen).toEqual([0.4, 0.5]);
+    at(0.2); at(0.45); expect(seen).toEqual([0.4, 0.5, 0.4]); // qulab, qayta o'sgan davlat haqida yana aytiladi
+    expect(s.s.over).toBe(false);
+    s.world.land = land;
   });
 
   it("o'ralib qolgan parcha atrofidagi davlatga o'tadi", () => {

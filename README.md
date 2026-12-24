@@ -35,6 +35,10 @@ Urush qoidasi: jangda ikki tomon deyarli teng askar yo'qotadi. O'yinchiga hujum 
 
 Daraja qoidasi: "Oson" va "O'rta"da raqib davlatlarning aholisi, oltini va askar yig'ishi sekinroq o'sadi (`DIFFICULTY.rival`), "Qiyin"dan boshlab o'yinchi bilan teng. Qo'shin chegarasi (aholining 30% i) va shahar narxi har darajada hammaga bir xil.
 
+G'alaba: davlat o'z yeri va tobelarining yeri bilan birga quruqlikning 60% ini (`WIN_SHARE`) olsa, yutadi. Raqib 40% va 50% ga yetganda (`REIGN`) o'yinchi ogohlantiriladi. Shartnoma ostida urush bo'lmaydi: sulh, shartnoma yoki bo'ysunish ikkala tomonning tobelari orasidagi urushni ham shu zahoti tugatadi. Xaroba yer bilan birga yangi egasiga o'tadi, raqiblar ham uni o'yinchi bilan bir xil narxda tiklaydi.
+
+Saqlash: `auto` joyiga o'yin o'zi yozadi (har 45 soniyada va sahifadan chiqilganda). Boshqa partiya boshlansa, undagi tugamagan o'yin `oldingi` joyiga ko'chadi, u ham band bo'lsa, menyu avval so'raydi. 1-3 joylarga faqat o'yinchi yozadi. Sahifa yashirinsa, o'yin to'xtaydi.
+
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 
 Strelka: o'z chegarasidan (telefonda yerini bosib turib) tortilsa, yangi qo'shin shu chiziq bo'ylab yoriladi (`attack` buyrug'ining `from` maydoni). Jangdagi qo'shindan tortilsa, o'sha qo'shin yangi askarsiz buriladi (`steer`). Strelka jang va yo'qotish hisobini o'zgartirmaydi, faqat front qayerdan tezroq siljishini belgilaydi. Tortilgan chiziq qayerga borishini `src/ui/arrow.ts` topadi. Yuborilgan qo'shin va kemani qaytarish (`retreat`): xaritadagi × belgisi, ro'yxatdagi "Qaytarish" tugmasi yoki jangdagi qo'shindan o'z yeriga tortilgan strelka. Olingan yer qoladi, urush esa sulhgacha davom etadi.

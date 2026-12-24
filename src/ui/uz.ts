@@ -63,7 +63,7 @@ export const ASK_BLOCK = {
   war: 'Avval urushni tugating', peace: "Urush yo'q", pact: 'Shartnoma kuchda', minor: 'Beklik bilan tuzilmaydi', lord: "Tomonlardan biri boshqaga bo'ysungan", full: "Ko'pi bilan 5 ta davlat",
 };
 export const HELP: [string, string][] = [
-  ['Maqsad', "Quruqlikning 60% ini egallagan davlat g'olib bo'ladi. Sizga bo'ysungan davlatlar yeri ham hisobga kiradi."],
+  ['Maqsad', "Quruqlikning 60% ini egallagan davlat g'olib bo'ladi. Bo'ysungan davlatlar yeri ham hukmdorining hisobiga kiradi: siznikiga ham, raqibnikiga ham. Raqib 40% va 50% ga yetganda o'yin ogohlantiradi."],
   ['Hujum', "Bo'sh yer yoki dushman yerini bosing. Askar chegara bo'ylab siljib, katak-katak oladi."],
   ['Strelka', "Chegarangizdan dushman yoki bo'sh yer tomonga torting (telefonda yeringizni bosib turib torting): askar strelka bo'ylab yorib boradi. Jangdagi qo'shindan yoki uning strelkasi uchidan tortsangiz, o'sha qo'shin yangi tomonga buriladi. Yangi strelkani o'z yeringizga qaytarib qo'yib yuborsangiz, bekor bo'ladi. Chegara yonida xaritani surish uchun sichqonchaning o'ng tugmasidan foydalaning."],
   ["Qo'shinni qaytarish", "Xaritada qo'shiningiz yoki kemangiz soni yonidagi × belgisini, yoki ro'yxatdagi \"Qaytarish\" tugmasini bosing: askar uyga qaytadi. Jangdagi qo'shindan o'z yeringizga strelka tortsangiz ham bo'ladi. Olingan yer sizda qoladi, urushni tugatish uchun esa sulh so'rang."],

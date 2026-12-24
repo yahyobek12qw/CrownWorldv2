@@ -1,6 +1,6 @@
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { MapView, type Pull } from '../render/view';
+import { MapView, NoWebgl, type Pull } from '../render/view';
 import { short, uiScale } from './scale';
 import type { SimEvent } from '../sim/sim';
 import { Client } from '../worker/client';
@@ -16,6 +16,7 @@ import { around, arrowNew, arrowUsed, nearEdge, strike, type Around, type Ground
 import { Epilogue, Letter, Prologue, StoryBook } from './Story';
 import { Guide, guideOn, keepGuide, landOf } from './Guide';
 import { Menu, VERSION } from './Menu';
+import { AUTO, MANUAL } from '../worker/storage';
 import { listen } from '../sound/listen';
 import { sound } from '../sound/sound';
 import { track } from '../track/track';
@@ -63,6 +64,10 @@ export function App() {
   const pinned = useRef(-1);
   const [pause, setPause] = useState(false);
   const [help, setHelp] = useState(false);
+  /** Pauzani o'yinchi emas, sahifadan chiqib ketgani ochgan */
+  const [away, setAway] = useState(false);
+  /** Brauzer xaritani chiza olmaydi */
+  const [noMap, setNoMap] = useState(false);
   const [book, setBook] = useState(false);
   const [end, setEnd] = useState<{ win: boolean; by: number } | null>(null);
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -95,7 +100,7 @@ export function App() {
     client.onBegin = () => v.begin();
     client.onFrame = (f) => v.apply(f);
     if (import.meta.env.DEV || location.search.includes('sinov')) (window as unknown as { view: MapView }).view = v;
-    v.init(host.current!).catch((e) => { client.error = 'Xarita ochilmadi. Brauzerda WebGL yoqilganini tekshiring. ' + e; client.emit(); });
+    v.init(host.current!).catch((e) => { setNoMap(true); if (!(e instanceof NoWebgl)) { client.error = 'Xarita ochilmadi. ' + e; client.emit(); } });
     return () => { document.body.classList.remove('pulling'); v.destroy(); };
   }, []);
 
@@ -265,6 +270,7 @@ export function App() {
         if (e.by === me) say(`${c} shahri olindi, o'lja ${e.loot} oltin.${e.ruin ? ' Shahar xarobaga aylandi.' : ''}`); else if (e.from === me) say(`${c} shahri qo'ldan ketdi!`, true);
         break;
       }
+      case 'reign': say(`${client.campName(e.n)} quruqlikning ${Math.round(e.share * 100)}% ini egalladi. 60% ga yetsa, siz yutqazasiz${e.share >= 0.5 ? ': unga yoki tobelariga hujum qiling' : ''}.${e.share >= 0.5 ? slow() : ''}`, true, 9000); break;
       case 'end': setEnd({ win: e.win, by: e.by }); client.speed(0); break;
     }
   }), [say]);
@@ -308,9 +314,10 @@ export function App() {
   // ---- Avtomatik saqlash
   useEffect(() => {
     if (phase !== 'play' || !started) return;
-    const save = () => { if (!client.frame?.over) client.save('auto'); };
+    const save = () => { if (!client.frame?.over) client.save(); };
     const t = setInterval(save, 45000);
-    const hide = () => { if (document.hidden) save(); };
+    // Boshqa varaqqa yoki ilovaga o'tilsa, o'yin saqlanadi va to'xtaydi: o'yinchi yo'g'ida yeri qo'ldan ketmasin
+    const hide = () => { if (!document.hidden) return; save(); leave.current(); };
     document.addEventListener('visibilitychange', hide);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', hide); };
   }, [phase, started]);
@@ -346,7 +353,19 @@ export function App() {
   const togglePause = (open: boolean) => {
     setPause(open);
     setHelp(false);
+    setAway(false);
     if (open) { oldSpeed.current = client.frame?.speed || 1; client.speed(0); } else client.speed(oldSpeed.current);
+  };
+  const leave = useRef(() => {});
+  leave.current = () => { if (client.frame?.speed) { togglePause(true); setAway(true); } };
+  // Saqlov natijasi: yozilmagan bo'lsa, "saqlandi" deyilmaydi
+  const lost = useRef(false), reload = useRef(false);
+  client.onSaved = (slot, ok) => {
+    if (reload.current && slot === AUTO) { reload.current = false; if (ok) { location.reload(); return; } lost.current = false; }
+    if (ok) { if (slot === AUTO) lost.current = false; else say(`${slot}-joyga saqlandi.`); return; }
+    if (slot === AUTO && lost.current) return;
+    lost.current = true;
+    say("O'yin saqlanmadi: brauzer xotirasi yopiq yoki to'lgan. Sahifa yopilsa, bu o'yin yo'qoladi.", true, 9000);
   };
   // O'yin ochiq turgan sahifa o'zi yangilanmaydi: serverda yangi versiya chiqsa, shuni aytamiz
   const [stale, setStale] = useState(false);
@@ -364,11 +383,11 @@ export function App() {
   }, []);
   const refresh = () => {
     if (!started || client.demo || client.frame?.over) { location.reload(); return; }
-    client.onSaved = () => location.reload();
-    client.save('auto');
+    reload.current = true;
+    client.save();
   };
   const toMenu = () => {
-    if (started && !client.frame?.over) client.save('auto');
+    if (started && !client.frame?.over) client.save();
     setPhase('menu'); setPause(false); setBook(false); setEnd(null); setCard(null); setBuilding(false);
     client.speed(1);
   };
@@ -415,7 +434,7 @@ export function App() {
         <div className="over">
           {started && <div className="notes"><Offers client={client} />{!pause && <Letter client={client} focus={focus} />}</div>}
           <Toasts list={toasts} />
-          {started && mine?.alive && <Orders client={client} share={share} go={go} recall={recall} />}
+          {started && mine?.alive && <Orders client={client} share={share} go={go} focus={focus} recall={recall} />}
           {guide > 0 && f && !client.demo && !pause && !book && !end && (started || (spot && client.story?.intro)) && <Guide client={client} view={getView} ui={ui} share={share} building={building} start={spot?.cell ?? -1} step={guide} setStep={setGuide} onEnd={endGuide} target={pinned} />}
         </div>
         {building && <Panel className="pick"><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish uchun tugmani yana bosing.</p></Panel>}
@@ -428,9 +447,10 @@ export function App() {
       {phase === 'play' && !started && f && !client.demo && <Prologue client={client} />}
       {phase === 'play' && pause && <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) togglePause(false); }}><Panel className="modal paused" title={help ? "Qanday o'ynaladi" : "O'yin to'xtatildi"} onClose={() => togglePause(false)}>
         {help ? <><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
+          {away && <p>Siz sahifadan chiqqaningizda o'yin to'xtadi. Hech narsa o'zgarmadi.</p>}
           <button className="gold" onClick={() => togglePause(false)}>Davom etish</button>
           <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
-          <div className="row">{['1', '2', '3'].map((s) => <button key={s} disabled={!started} onClick={() => { client.save(s); say(`${s}-joyga saqlandi.`); }}>{s}-saqlash</button>)}</div>
+          <div className="row">{MANUAL.map((s) => <button key={s} disabled={!started} onClick={() => client.save(s)}>{s}-saqlash</button>)}</div>
           <Volume />
           <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
           <button onClick={() => client.setBrief(!client.brief)}>Maktublar: {client.brief ? 'faqat muhimi' : 'hammasi'}</button>
@@ -443,12 +463,17 @@ export function App() {
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? "G'alaba!" : 'Mag\'lubiyat'}>
         <Scene name={end.win ? 'victory' : 'defeat'} />
-        <p>{end.win ? "Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi." : end.by && client.live[client.player]?.alive ? `${client.nations[end.by].name} quruqlikning 60% ini egalladi.` : `Davlatingiz quladi${end.by ? `, yerlaringiz ${client.nations[end.by].name} qo'lida` : ''}.`}</p>
+        <p>{end.win ? "Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi." : end.by && client.live[client.player]?.alive ? `${client.campName(end.by)} quruqlikning 60% ini egalladi.` : `Davlatingiz quladi${end.by ? `, yerlaringiz ${client.nations[end.by].name} qo'lida` : ''}.`}</p>
         <Epilogue client={client} />
         {mine && <p className="note">Aholi {short(mine.pop)}, vaqt {Math.floor((f?.time ?? 0) / 60)} daqiqa</p>}
         <button className="gold" onClick={toMenu}>Yangi o'yin</button>
         <FeedbackButton />
         <button onClick={() => { setEnd(null); client.speed(1); }}>Kuzatishda davom etish</button>
+      </Panel></div>}
+      {noMap && <div className="veil"><Panel className="modal" title="Xarita ochilmadi">
+        <p>O'yin xaritasi WebGL yordamida chiziladi. Bu brauzerda u o'chirilgan yoki ishlamayapti, shuning uchun o'yinni boshlab bo'lmaydi.</p>
+        <p>Brauzer sozlamalarida apparat tezlatishni (hardware acceleration) yoqing, brauzerni yangilang yoki o'yinni boshqa brauzerda oching.</p>
+        <button className="gold" onClick={() => location.reload()}>Qayta urinish</button>
       </Panel></div>}
       {stale && <div className="fresh"><span>O'yinning yangi versiyasi chiqdi</span><button className="gold" onClick={refresh}>{started ? 'Saqlab yangilash' : 'Yangilash'}</button></div>}
       </div>

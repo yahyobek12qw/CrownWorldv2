@@ -126,6 +126,8 @@ export const FERTILITY = [0, 1.25, 0.8, 0.95, 0.35, 0.55, 0.4, 0.2, 1];
 /** Unvonlar: yer ulushi bo'yicha */
 export const TIERS = [0, 0.02, 0.06, 0.15];
 export const WIN_SHARE = 0.6;
+/** Raqib tobelari bilan birga yerning shuncha ulushini olsa, o'yinchi ogohlantiriladi. slack: shuncha qaytib, yana o'ssa, yana aytiladi */
+export const REIGN = { warn: [0.4, 0.5], slack: 0.05 };
 
 /**
  * rival: raqib aholisi, sig'imi, oltini va askar yig'ishi shu marta sekin. Past darajada oddiy odam ortda qolib ketmasligi uchun.

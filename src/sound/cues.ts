@@ -9,7 +9,7 @@ export interface Side { me: number; minor: (id: number) => boolean }
 export function cue(e: SimEvent, { me, minor }: Side): Effect | '' {
   switch (e.k) {
     case 'note': case 'refused': return 'bad';
-    case 'plot': case 'danger': case 'fleet': return 'alarm';
+    case 'plot': case 'danger': case 'fleet': case 'reign': return 'alarm';
     case 'attacked': return minor(e.by) ? 'alarm' : '';
     case 'war': return e.b === me ? (minor(e.a) ? 'alarm' : 'war') : '';
     case 'peace': case 'pact': return e.a === me || e.b === me ? 'peace' : '';

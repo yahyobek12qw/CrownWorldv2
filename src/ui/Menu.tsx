@@ -4,10 +4,10 @@ import { worldName } from '../sim/names';
 import { hsl } from '../sim/sim';
 import type { Client } from '../worker/client';
 import type { WorldMsg } from '../worker/protocol';
-import { listSaves, type SaveRow } from '../worker/storage';
+import { AUTO, copySave, listSaves, MANUAL, PREV, victim, type SaveRow } from '../worker/storage';
 import { CRESTS } from '../sim/faces';
 import { Emblem } from './art';
-import { Pennant } from './bits';
+import { Panel, Pennant } from './bits';
 import { FeedbackButton } from './Feedback';
 import { guideOn, keepGuide } from './Guide';
 import { Help } from './Hud';
@@ -16,7 +16,7 @@ import { freshSeed, remember } from './seed';
 import { MuteButton } from './Volume';
 import { clock, DIFF, SIZE } from './uz';
 
-export const VERSION = '1.8';
+export const VERSION = '1.9';
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
 export const paint = (hue: number, shade: number): number =>
@@ -44,7 +44,7 @@ function Saved({ s, open }: { s: SaveRow; open: () => void }) {
   const ago = Math.round((Date.now() - s.at) / 60000);
   return (
     <div className="saved">
-      <small>{s.slot === 'auto' ? "Oxirgi o'yin" : `${s.slot}-joy`}</small>
+      <small>{s.slot === AUTO ? "Oxirgi o'yin" : s.slot === PREV ? "Oldingi o'yin" : `${s.slot}-joy`}</small>
       <b>{s.name}, {worldName(s.state.opt.seed)}</b>
       <small>{clock(s.time)} o'ynaldi, yer {(s.share * 100).toFixed(1)}%, {ago < 1 ? 'hozirgina' : ago < 60 ? `${ago} daqiqa oldin` : ago < 1440 ? `${Math.round(ago / 60)} soat oldin` : `${Math.round(ago / 1440)} kun oldin`}.</small>
       <button className="gold" onClick={open}>Davom etish</button>
@@ -90,7 +90,10 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
   const set = (q: Partial<Prefs>) => setP((o) => ({ ...o, ...q }));
   const color = paint(p.hue, p.shade);
 
-  useEffect(() => { listSaves().then((s) => setSaves(s.sort((a, b) => b.at - a.at)), () => {}); }, []);
+  /** Brauzer saqlashga ruxsat bermaydi: maxfiy rejim yoki cookie taqiqlangan */
+  const [locked, setLocked] = useState(false);
+  // O'yindan chiqilganda oxirgi saqlov hali yozilayotgan bo'ladi: yozilgach, ro'yxat yangilanadi
+  useEffect(() => { listSaves().then((s) => setSaves(s.sort((a, b) => b.at - a.at)), () => setLocked(true)); }, [client.stored]);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* maxfiy rejim */ } }, [p]);
   // Urug' qo'lda yozilayotganda yoki son tez-tez bosilganda har safar dunyo qurilmasin
   useEffect(() => {
@@ -100,7 +103,11 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
 
   const w = client.world;
   const ready = w && !client.busy && w.seed === (seed.trim() || '0') && w.size === p.size;
-  const play = (s: SaveRow) => () => { client.load(s.state); onPlay(s.time); };
+  /** Boshlansa, eski tugamagan o'yin o'chib ketadi: avval so'raladi */
+  const [ask, setAsk] = useState<{ old: SaveRow; go: () => void } | null>(null);
+  const guard = (go: () => void, opening?: SaveRow) => { const old = victim(saves, opening); if (old) setAsk({ old, go }); else go(); };
+  const spare = MANUAL.find((k) => !saves.some((s) => s.slot === k));
+  const play = (s: SaveRow) => () => guard(() => { client.load(s.state); onPlay(s.time); }, s);
   useEffect(() => { if (ready) remember(w.seed, w.size); }, [ready, w]);
   const world = worldName(seed.trim() || '0'), last = saves[0];
   return (
@@ -108,7 +115,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
       <aside className="menu">
         <div className="title"><Unvon w={440} h={150} /><h1>Tojnoma</h1></div>
         <nav>{([['new', "Yangi o'yin"], ['saves', 'Saqlanganlar'], ['help', "Qo'llanma"]] as const).map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}</button>)}</nav>
-        {tab === 'help' ? <Help /> : tab === 'saves' ? (saves.length ? saves.map((s) => <Saved key={s.slot} s={s} open={play(s)} />) : <p className="note">Hali saqlangan o'yin yo'q. O'yin o'zi har 45 soniyada saqlanadi.</p>) : <>
+        {tab === 'help' ? <Help /> : tab === 'saves' ? (saves.length ? <>{saves.map((s) => <Saved key={s.slot} s={s} open={play(s)} />)}<p className="note">Yangi o'yin boshlasangiz, tugamagan oxirgi o'yiningiz "Oldingi o'yin" bo'lib qoladi.</p></> : <p className="note">{locked ? "Bu brauzer saqlashga ruxsat bermayapti (maxfiy rejim yoki cookie taqiqlangan)." : "Hali saqlangan o'yin yo'q. O'yin o'zi har 45 soniyada saqlanadi."}</p>) : <>
           {!edit && <p className="lead"><i>B</i>ir kechada saltanat quladi, toj besh bo'lakka singan. To'rt guvohdan biri otangizni sotgan. Kimligini toping, toj bo'laklarini yig'ing, yurtni qayta birlashtiring.</p>}
           {!edit ? <div className="realm brief"><Pennant color={color} w={30} h={50} crest={p.crest} />
             <span><b>{p.name.trim() || 'Turoniya'}</b><small>{DIFF[p.diff][1]} daraja, {SIZE[p.size].toLowerCase()} dunyo</small></span>
@@ -134,10 +141,11 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
             <div className="levels teach" role="group" aria-label="O'yin boshida xaritada o'rgatish"><span>Boshida xaritada o'rgatish</span>{([[true, 'Ha'], [false, "Yo'q"]] as const).map(([v, t]) => <button key={t} className={v === teach ? 'on' : ''} aria-pressed={v === teach} onClick={() => { setTeach(v); keepGuide(v); }}>{t}</button>)}</div>
             <div className="ends"><button className="link" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Dunyo sozlamalarini yopish' : 'Dunyo sozlamalari'}</button><button className="link" onClick={() => { setEdit(false); setMore(false); setTint(''); }}>Tayyor</button></div>
           </>}
-          <button className="play" disabled={!ready} onClick={() => {
+          {locked && <p className="note">Bu brauzer saqlashga ruxsat bermayapti (maxfiy rejim yoki cookie taqiqlangan). O'ynash mumkin, lekin sahifa yopilsa, o'yin yo'qoladi.</p>}
+          <button className="play" disabled={!ready} onClick={() => guard(() => {
             client.start({ seed: w!.seed, size: p.size, difficulty: p.diff, name: p.name.trim() || 'Turoniya', color, crest: p.crest, realms: p.realms, minors: p.minors });
             onPlay();
-          }}>{ready ? "O'ynash" : 'Dunyo yaratilmoqda…'}</button>
+          })}>{ready ? "O'ynash" : 'Dunyo yaratilmoqda…'}</button>
           {last && <button className="resume" onClick={play(last)}><b>Davom etish</b><small>{last.name}, {worldName(last.state.opt.seed)}, {clock(last.time)} o'ynalgan</small></button>}
         </>}
         <div className="edition"><small>Sinov nashri {VERSION}</small><FeedbackButton link /><MuteButton text /></div>
@@ -150,6 +158,12 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
           <button onClick={() => another()}>Boshqa dunyo</button>
         </div>
       </div>
+      {ask && <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) setAsk(null); }}><Panel className="modal" title="Eski o'yin o'chib ketadi" onClose={() => setAsk(null)}>
+        <p>Ikkita tugamagan o'yiningiz bor. Davom etsangiz, eskirog'i o'chadi: <b>{ask.old.name}, {worldName(ask.old.state.opt.seed)}</b>, {clock(ask.old.time)} o'ynalgan, yer {(ask.old.share * 100).toFixed(1)}%.</p>
+        {spare && <button className="gold" onClick={() => { copySave(ask.old, spare).then(ask.go, ask.go); }}>{spare}-joyga saqlab, davom etish</button>}
+        <button onClick={ask.go}>O'chirib, davom etish</button>
+        <button onClick={() => setAsk(null)}>Bekor qilish</button>
+      </Panel></div>}
     </>
   );
 }
