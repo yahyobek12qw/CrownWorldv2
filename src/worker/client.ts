@@ -90,6 +90,7 @@ export class Client {
     if (f.wars.some((w) => w.foe === id)) return 'foe';
     if (f.plots.some((p) => p.from === id)) return 'threat';
     if (this.live[id]?.lord === me) return 'vassal';
+    if (f.league?.crew.includes(me) && f.league.crew.includes(id)) return 'ally';
     return this.live[me]?.lord === id || f.pacts.some((p) => p.with === id) ? 'ally' : 'none';
   }
   /** Davlat tobelari bilan birga quruqlikning qancha ulushini egallagan: g'alaba shu bilan o'lchanadi */

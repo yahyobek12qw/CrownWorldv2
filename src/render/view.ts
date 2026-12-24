@@ -396,7 +396,8 @@ export class MapView {
       best.used = true;
       return best;
     };
-    for (const m of q.men) { const p = nearest(m.x, m.y); m.tx = p.x; m.ty = p.y; }
+    // Yo'ldagi karvonda har kim o'z o'rnida yuradi, frontda esa eng yaqin nuqtaga boradi
+    q.men.forEach((m, i) => { const p = a.walk === undefined ? nearest(m.x, m.y) : free[Math.min(i, free.length - 1)]; p.used = true; m.tx = p.x; m.ty = p.y; });
     while (q.men.length < want) {
       const p = free.find((k) => !k.used) ?? free[0];
       p.used = true;
@@ -415,7 +416,7 @@ export class MapView {
       if (d < bd) { bd = d; q.cx = m.tx; q.cy = m.ty; }
     }
     q.label.text = mine ? short(a.troops) : '';
-    q.label.tint = a.from === this.client.player ? 0xffffff : 0xf0a596;
+    q.label.tint = a.from === this.client.player ? (a.cut ? 0xffd24d : 0xffffff) : 0xf0a596;
   }
 
   /** Nishonlar, oq bayroqlar va bizga hujum bo'layotgan joy belgilari */

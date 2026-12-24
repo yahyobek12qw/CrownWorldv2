@@ -20,14 +20,14 @@ npm run build    # dist/ papkasi
 | Papka | Vazifasi |
 | --- | --- |
 | `src/config.ts` | Barcha o'yin sonlari: o'sish, jang, narx, qiyinlik, xarita hajmi |
-| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita (`worldgen4` faqat 1.0 gacha saqlangan o'yinlar uchun), `relief` tog' soyasi va dengiz tubi, `sim` mexanika, `trade` shahar va savdo, `sites` noyob joylar, `pockets` uzilgan parchalar, `ai` raqiblar |
+| `src/sim/` | O'yin hisobi, ekransiz ishlaydi: `worldgen` xarita (`worldgen4` faqat 1.0 gacha saqlangan o'yinlar uchun), `relief` tog' soyasi va dengiz tubi, `sim` mexanika, `trade` shahar va savdo, `sites` noyob joylar, `pockets` uzilgan parchalar, `march` qo'shin yo'li, ta'minoti va kemasi, `league` xotira va ittifoq, `rise` qo'zg'olon, `ai` raqiblar |
 | `src/story/` | Qissa: `cast` hukmdorlar, `story` voqealar, `text` matnlar. O'yin hisobini faqat o'qiydi, unga hech narsa yozmaydi |
 | `src/worker/` | Hisob alohida oqimda, ekran qotmaydi. Saqlash IndexedDB'da |
 | `src/render/` | PixiJS: `shader` xarita, `sprites` kod bilan chizilgan pixel art, `view` kamera va qatlamlar |
 | `src/sound/` | Ovoz: `cues` qaysi voqeada qaysi tovush, `score` musiqa tartibi, `sound` brauzerda chalish, `listen` o'yinga ulanishi, `sheet` bo'laklarning fayldagi joyi |
 | `src/track/` | Ismsiz hisob: o'yin qancha o'ynalgani, xatolar va o'yinchi fikri. "Meni kuzatma" yoqilgan brauzerda hech narsa yubormaydi |
 | `server/`, `api/` | Vercel funksiyalari: `/api/hit` xabarlarni bazaga yozadi, `/api/natija` natijalar sahifasi. O'yin ularsiz ham ishlaydi |
-| `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Story` qissa. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
+| `src/ui/` | React: `Menu` bosh sahifa, `Guide` birinchi besh daqiqadagi ko'rsatmalar (joylarini `spots.ts` topadi), `Page` o'yin paytidagi yon sahifa va yurishlar, `Hud` kartalar, `Rules` yangi qoidalar ro'yxati, `Story` qissa. Matnlar `uz.ts`, belgilar `bits.tsx`, naqsh `ornament.tsx`, ranglar va joylashuv `style.css` da |
 
 Ko'rinish qo'lyozma miniatyurasidan olingan: qog'oz, lojuvard, zarhal va qizil siyoh. Xarita hoshiyali rasm ichida, hamma sonlar yonidagi sahifada, telefonda esa pastda.
 
@@ -38,6 +38,19 @@ Daraja qoidasi: "Oson" va "O'rta"da raqib davlatlarning aholisi, oltini va askar
 G'alaba: davlat o'z yeri va tobelarining yeri bilan birga quruqlikning 60% ini (`WIN_SHARE`) olsa, yutadi. Raqib 40% va 50% ga yetganda (`REIGN`) o'yinchi ogohlantiriladi. Shartnoma ostida urush bo'lmaydi: sulh, shartnoma yoki bo'ysunish ikkala tomonning tobelari orasidagi urushni ham shu zahoti tugatadi. Xaroba yer bilan birga yangi egasiga o'tadi, raqiblar ham uni o'yinchi bilan bir xil narxda tiklaydi.
 
 Saqlash: `auto` joyiga o'yin o'zi yozadi (har 45 soniyada va sahifadan chiqilganda). Boshqa partiya boshlansa, undagi tugamagan o'yin `oldingi` joyiga ko'chadi, u ham band bo'lsa, menyu avval so'raydi. 1-3 joylarga faqat o'yinchi yozadi. Sahifa yashirinsa, o'yin to'xtaydi.
+
+2.0 qoidalari sakkizta kalitga bo'lingan (`RULES`, `config.ts`), har biri menyudagi va pauzadagi "Yangi qoidalar" ro'yxatida alohida o'chiriladi (`SimOptions.off`, partiya o'rtasida `rules` buyrug'i). Hammasi o'chiq bo'lsa, hisob aynan 1.9 dagidek ketadi:
+
+| Kalit | Nima qiladi | Kod |
+| --- | --- | --- |
+| `truce` | Urushni boshlagan tomon bir daqiqa sulh so'ray olmaydi, yeri olingan raqib darhol ko'nmaydi, bo'ysungan davlat 3 daqiqa mustaqil bo'la olmaydi | `sim.ts` (`tooSoon`, `agrees`, `rebel`) |
+| `rise` | Qulagan o'yinchi eski yurtida qo'zg'olon ko'taradi yoki taslim bo'ladi, qissa kichik davlatda ham 2-bobga o'tadi | `rise.ts`, `story.ts` |
+| `memory` | Raqib xiyonat, urush va va'dani eslaydi, bu sulh, shartnoma va nishon tanlashga ta'sir qiladi | `league.ts` |
+| `league` | Juda kuchaygan davlatga (raqib yoki o'yinchi) qarshi qo'shnilari birlashib, birga urush ochadi | `league.ts` |
+| `march` | Askar eng yaqin shahardan frontga yurib boradi va yurib qaytadi | `march.ts` |
+| `pay` | Yurishdagi askar oltin yeydi, xazina bo'shasa, askar tarqaladi | `sim.ts`, `march.ts` |
+| `supply` | Shaharlaridan uzilgan qo'shin och qolib kamayadi | `march.ts` |
+| `port` | Portsiz faqat qayiq, katta qo'shin portdan suzadi | `march.ts` (`embark`), `sim.ts` (`sail`) |
 
 Uch qoida: hisob rasmdan alohida; bir xil urug' va buyruq bir xil natija beradi; raqib AI o'yinchi bera oladigan buyruqlardan boshqasini ishlatmaydi.
 

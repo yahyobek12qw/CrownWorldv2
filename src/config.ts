@@ -4,6 +4,13 @@
  */
 export const TICK = 0.1; // bitta hisob qadami, o'yin soniyasida
 
+/**
+ * 2.0 qoidalari. Har biri boshqasiga tegmaydi va partiya sozlamasida alohida o'chiriladi (SimOptions.off):
+ * o'yinchi yoqmaganini o'chirib solishtiradi. Hammasi o'chiq bo'lsa, hisob aynan 1.9 dagidek ketadi.
+ */
+export const RULES = ['truce', 'rise', 'memory', 'league', 'march', 'pay', 'supply', 'port'] as const;
+export type Rule = (typeof RULES)[number];
+
 export type SizeId = 'S' | 'M' | 'L';
 export const SIZES: Record<SizeId, { w: number; h: number; realms: number; minors: number }> = {
   S: { w: 800, h: 500, realms: 12, minors: 50 },
@@ -114,6 +121,34 @@ export const SITE = {
   horses: 0.2, // hujum tezligi
   wonder: 0.1, // oltin, aholi sig'imi va askar yig'ilishi
 };
+
+/** Sulh hiylasiga qarshi. early: urushni boshlagan tomon shuncha vaqt sulh so'ray olmaydi. anger: yeri olingan tomon shuncha vaqt ko'nmaydi */
+export const TRUCE = { early: 60, anger: 120, bound: 180 };
+
+/**
+ * Yengilgan o'yinchi. low: yeri eng katta paytidagining va butun quruqlikning shuncha ulushidan kam qolsa, davlat qulayapti.
+ * area: qo'zg'olonda qaytadigan yer (eng kattasining ulushi), least va most: quruqlikdagi chegarasi. fill: yangi aholi (sig'imdan ulush),
+ * army: uning askari, shield: eski bosqinchilar bilan sulh, times: bir partiyada necha marta mumkin.
+ */
+export const RISE = { low: 0.2, share: 0.01, wait: 15, area: 0.4, least: 0.008, most: 0.03, folk: 6000, fill: 0.55, army: 0.3, gold: 800, shield: 180, times: 2 };
+
+/** Raqib xotirasi, -1 dan 1 gacha. fade: soniyasiga shuncha unutiladi. near: shartnomadan keyin shuncha vaqt ichida hujum xiyonat sanaladi */
+export const MEMORY = { fade: 0.0014, near: 45, war: -0.25, land: -0.45, betray: -0.7, gossip: -0.2, pact: 0.2, ally: 0.4, leave: -0.3 };
+
+/**
+ * Kuchayib ketgan davlatga qarshi ittifoq. at: yetakchi (tobelari bilan) quruqlikning shuncha ulushini olsa tuziladi, end: shungacha tushsa tarqaladi.
+ * human: o'yinchi yetakchi bo'lsa, daraja bo'yicha boshqa chegara va a'zolar soni. nerve: birlashgan kuchi yetakchinikining shuncha qismiga yetsa boshlanadi. warn: tuzilgandan urushgacha, last: eng uzoq muddat, rest: keyingisigacha.
+ */
+export const LEAGUE = { at: 0.28, end: 0.2, human: [0.38, 0.33, 0.28, 0.25], crew: [2, 2, 3, 4], most: 5, nerve: 0.7, warn: 45, last: 420, rest: 240 };
+
+/** Urushga yurish (egasiz yer darhol egallanadi): tekis yerda soniyasiga shuncha katak, karvon yo'lida ikki baravar tez. reach: askar ko'pi bilan shuncha katak naridan yig'iladi. least: bundan qisqa yo'lda darhol yetadi */
+export const MARCH = { speed: 12, reach: 45, least: 1.2, far: 90000 };
+/** Askar maoshi, bir askarga soniyasiga oltin. Uydagi qo'shin haqini soliq qoplaydi, qimmati yurish (field). desert: xazina bo'sh bo'lsa, soniyasiga shuncha qismi tarqaladi */
+export const PAY = { home: 0.0001, field: 0.0005, desert: 0.01 };
+/** O'ralib qolgan qo'shin: grace soniyadan keyin soniyasiga shuncha qismi kamayadi. escape: qurshovdan chiqish vaqti */
+export const SUPPLY = { every: 4, grace: 10, starve: 0.015, escape: 20 };
+/** Portsiz faqat qayiq: raft askar. Har port bitta karvon kemaga hold askar qo'shadi, bir askar yo'li fare oltin */
+export const SHIP = { raft: 600, hold: 6000, fare: 0.03 };
 
 /** Bo'ysundirish shartlari */
 export const VASSAL = { tribute: 0.3, service: 0.05, max: 5 };

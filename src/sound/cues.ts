@@ -19,7 +19,12 @@ export function cue(e: SimEvent, { me, minor }: Side): Effect | '' {
     case 'city': return e.owner === me ? 'built' : '';
     case 'built': return 'built';
     case 'cityTaken': return e.by === me ? 'taken' : e.from === me ? 'lost' : '';
-    case 'postLost': return 'lost';
+    case 'postLost': case 'broke': return 'lost';
+    case 'cut': return e.to === me ? 'march' : 'lost';
+    case 'league': return e.on === me ? 'war' : e.crew.includes(me) ? 'peace' : '';
+    case 'betray': return 'bad';
+    case 'fallen': return 'lose';
+    case 'rise': return 'rank';
     case 'dead': return e.by === me ? 'taken' : 'fall';
     case 'river': return e.to === me ? 'alarm' : 'march';
     case 'sail': return 'sail';

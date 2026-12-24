@@ -1,43 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { generateWorld } from '../src/sim/worldgen';
 import { oldWorld } from '../src/sim/worldgen4';
-import { holdOf, Sim, type SimOptions } from '../src/sim/sim';
+import { holdOf, Sim } from '../src/sim/sim';
 import { build, buildPrice } from '../src/sim/trade';
 import { placeSites } from '../src/sim/sites';
 import { think } from '../src/sim/ai';
+import { duel, opt, world } from './field';
 import { DIFFICULTY, SITE, SITE_COUNT, type SiteKind } from '../src/config';
 
-const opt: SimOptions = { seed: 'sinov', size: 'S', type: 'continent', difficulty: 1, name: 'Men', color: 0xffffff };
-const world = generateWorld(opt.seed, opt.size);
 const fresh = () => new Sim(world, structuredClone(opt));
 const run = (s: Sim, sec: number) => { for (let i = 0; i < sec * 10; i++) s.step(); };
 const freeCell = (s: Sim, row = 200) => {
   for (let c = row * s.w + 200; ; c++) if (s.terrain[c] && s.terrain[c] < 4 && !s.s.owner[c]) return c;
 };
-
-/** Yarim-yarim bo'lingan sun'iy maydon: ikki davlat yuzma-yuz */
-function duel(mine: number, theirs: number) {
-  const s = new Sim({ ...world, terrain: world.terrain.slice(), sea: world.sea.slice() }, structuredClone(opt));
-  const [a, b] = [s.s.nations[2], s.s.nations[3]];
-  for (const n of s.s.nations) { n.nextThink = 1e9; }
-  s.terrain.fill(1);
-  s.world.sea.fill(0);
-  for (const n of s.s.nations) if (n.id > 3) n.alive = false;
-  s.s.cities = [];
-  s.s.sites = [];
-  const own = s as unknown as { fort: Uint8Array; core: Map<number, unknown> };
-  own.fort.fill(0);
-  own.core.clear();
-  s.s.owner.fill(0);
-  for (const n of [a, b]) { n.cells = 0; n.fert = 0; n.pop = 1e5; }
-  for (let y = 100; y < 200; y++) for (let x = 200; x < 400; x++) {
-    const n = x < 300 ? a : b;
-    s.s.owner[y * s.w + x] = n.id; n.cells++; n.fert++;
-  }
-  s.census();
-  a.ready = mine; b.ready = theirs;
-  return { s, a, b };
-}
 
 describe("o'yin", () => {
   it("bir xil urug' va buyruq bir xil natija beradi, saqlash ham davomini buzmaydi", () => {
@@ -202,7 +177,7 @@ describe("o'yin", () => {
   });
 
   it("dengizdagi kema qaytariladi: qirg'oqqa tushmaydi, urush ham boshlanmaydi", () => {
-    const { s, a } = duel(5000, 5000), w = s.w;
+    const { s, a } = duel(5000, 5000, ['port']), w = s.w;
     s.s.player = 2;
     a.human = true;
     // Ikki davlat orasida 40 katak kenglikda dengiz
@@ -336,6 +311,7 @@ describe("o'yin", () => {
     expect(s.order(a, 150 * s.w + 350, 1000)).toBe('pact');
     run(s, 5);
     expect(s.tribute[2]).toBeGreaterThan(0);
+    b.bound = undefined;
     s.rebel(b);
     expect(b.lord).toBe(0);
     expect(s.warOf(2, 3)).toBeTruthy();
@@ -506,7 +482,7 @@ describe("o'yin", () => {
   });
 
   it("raqib o'yinchiga ogohlantirmasdan urush ochmaydi va urushlar soni chegaradan oshmaydi", () => {
-    const s = fresh();
+    const s = new Sim(generateWorld('B2', 'S'), { ...opt, seed: 'B2' });
     s.command({ t: 'start', cell: freeCell(s, 300) });
     const me = s.s.player, plots = new Map<number, number>();
     let sudden = 0, most = 0, seen = 0;
@@ -567,7 +543,7 @@ describe("o'yin", () => {
   });
 
   it("noyob joy foydasi yeri kimda bo'lsa, o'shaniki, qo'ldan ketsa yo'qoladi", () => {
-    const { s, a, b } = duel(20000, 1000);
+    const { s, a, b } = duel(20000, 1000, ['pay']);
     const near = 150 * s.w + 303, put = (kind: SiteKind, x: number) => s.s.sites.push({ cell: 150 * s.w + x, kind, owner: 0 });
     put('mine', 303); put('marble', 330); put('ancient', 250);
     s.s.player = a.id;

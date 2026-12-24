@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { COUNTS, SIZES, type SizeId } from '../config';
+import { COUNTS, RULES, SIZES, type Rule, type SizeId } from '../config';
 import { worldName } from '../sim/names';
 import { hsl } from '../sim/sim';
 import type { Client } from '../worker/client';
@@ -12,11 +12,12 @@ import { FeedbackButton } from './Feedback';
 import { guideOn, keepGuide } from './Guide';
 import { Help } from './Hud';
 import { Unvon } from './ornament';
+import { Rules } from './Rules';
 import { freshSeed, remember } from './seed';
 import { MuteButton } from './Volume';
 import { clock, DIFF, SIZE } from './uz';
 
-export const VERSION = '1.9';
+export const VERSION = '2.0';
 
 /** Tus va to'qlik: 0 och krem, 1 deyarli qora */
 export const paint = (hue: number, shade: number): number =>
@@ -24,10 +25,10 @@ export const paint = (hue: number, shade: number): number =>
 const css = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
 const KEY = 'crownworld2.menu2';
-interface Prefs { name: string; crest: number; hue: number; shade: number; size: SizeId; diff: number; realms: number; minors: number }
+interface Prefs { name: string; crest: number; hue: number; shade: number; size: SizeId; diff: number; realms: number; minors: number; off: Rule[] }
 function prefs(): Prefs {
   // Birinchi marta kirgan odam oson darajadan boshlaydi, tanlagan darajasi keyin eslab qolinadi
-  const base: Prefs = { name: 'Turoniya', crest: 0, hue: 134, shade: 0.72, size: 'M', diff: 0, realms: SIZES.M.realms, minors: SIZES.M.minors };
+  const base: Prefs = { name: 'Turoniya', crest: 0, hue: 134, shade: 0.72, size: 'M', diff: 0, realms: SIZES.M.realms, minors: SIZES.M.minors, off: [] };
   try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return base; }
 }
 
@@ -86,6 +87,7 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
   const [edit, setEdit] = useState(false);
   const [more, setMore] = useState(false);
   const [teach, setTeach] = useState(guideOn);
+  const [rules, setRules] = useState(false);
   const open = (k: 'color' | 'crest') => () => setTint(tint === k ? '' : k);
   const set = (q: Partial<Prefs>) => setP((o) => ({ ...o, ...q }));
   const color = paint(p.hue, p.shade);
@@ -143,10 +145,12 @@ export function Menu({ client, onPlay }: { client: Client; onPlay: (time?: numbe
           </>}
           {locked && <p className="note">Bu brauzer saqlashga ruxsat bermayapti (maxfiy rejim yoki cookie taqiqlangan). O'ynash mumkin, lekin sahifa yopilsa, o'yin yo'qoladi.</p>}
           <button className="play" disabled={!ready} onClick={() => guard(() => {
-            client.start({ seed: w!.seed, size: p.size, difficulty: p.diff, name: p.name.trim() || 'Turoniya', color, crest: p.crest, realms: p.realms, minors: p.minors });
+            client.start({ seed: w!.seed, size: p.size, difficulty: p.diff, name: p.name.trim() || 'Turoniya', color, crest: p.crest, realms: p.realms, minors: p.minors, off: p.off });
             onPlay();
           })}>{ready ? "O'ynash" : 'Dunyo yaratilmoqda…'}</button>
-          {last && <button className="resume" onClick={play(last)}><b>Davom etish</b><small>{last.name}, {worldName(last.state.opt.seed)}, {clock(last.time)} o'ynalgan</small></button>}
+          <button className="link" onClick={() => setRules(!rules)} aria-expanded={rules}>{rules ? 'Yangi qoidalarni yopish' : `Yangi qoidalar (sinov): ${RULES.length - p.off.length}/${RULES.length} yoqilgan`}</button>
+          {rules && <Rules off={p.off} set={(off) => set({ off })} />}
+          {last && !rules && <button className="resume" onClick={play(last)}><b>Davom etish</b><small>{last.name}, {worldName(last.state.opt.seed)}, {clock(last.time)} o'ynalgan</small></button>}
         </>}
         <div className="edition"><small>Sinov nashri {VERSION}</small><FeedbackButton link /><MuteButton text /></div>
       </aside>

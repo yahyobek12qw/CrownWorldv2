@@ -22,7 +22,9 @@ import { sound } from '../sound/sound';
 import { track } from '../track/track';
 import { FeedbackButton } from './Feedback';
 import { Volume } from './Volume';
-import { BUILD_TEXT, clock, NOTE, TERRAIN, TIER } from './uz';
+import { RISE, RULES, SHIP, SUPPLY } from '../config';
+import { Rules } from './Rules';
+import { BUILD_TEXT, clock, NOTE, REFUSED_WHY, TERRAIN, TIER } from './uz';
 
 const client = new Client();
 if (import.meta.env.DEV || location.search.includes('sinov')) Object.assign(window, { cw: client, sound });
@@ -64,6 +66,9 @@ export function App() {
   const pinned = useRef(-1);
   const [pause, setPause] = useState(false);
   const [help, setHelp] = useState(false);
+  const [rules, setRules] = useState(false);
+  /** Davlat qulayotgandagi tanlov oynasi */
+  const [fall, setFall] = useState(false);
   /** Pauzani o'yinchi emas, sahifadan chiqib ketgani ochgan */
   const [away, setAway] = useState(false);
   /** Brauzer xaritani chiza olmaydi */
@@ -168,7 +173,7 @@ export function App() {
       const s = live.current, f = client.frame;
       if (s.phase !== 'play' || !s.started || s.building || s.posting || !f || f.over || !client.live[client.player]?.alive) return null;
       const U = uiScale(), w = client.world!.w, far = (cx: number, cy: number) => { const q = v.toScreen(Math.floor(cy) * w + Math.floor(cx)); return Math.hypot(q.x - x, q.y - y); };
-      const army = f.attacks.filter((a) => a.from === client.player && !a.home).map((a) => ({ a, d: Math.min(far(a.x, a.y), client.owner[a.ty * w + a.tx] === client.player ? Infinity : far(a.tx, a.ty)) })).sort((p, q) => p.d - q.d)[0];
+      const army = f.attacks.filter((a) => a.from === client.player && !a.home && !a.walk).map((a) => ({ a, d: Math.min(far(a.x, a.y), client.owner[a.ty * w + a.tx] === client.player ? Infinity : far(a.tx, a.ty)) })).sort((p, q) => p.d - q.d)[0];
       if (army && army.d < 20 * U) return { army: army.a.id, from: Math.floor(army.a.y) * w + Math.floor(army.a.x) };
       const cell = v.toCell(x, y);
       if (cell < 0 || client.owner[cell] !== client.player) return null;
@@ -240,12 +245,19 @@ export function App() {
 
   // ---- Voqealar
   useEffect(() => client.onEvent((e: SimEvent) => {
-    const me = client.player, nm = (n: number) => client.nations[n]?.name ?? '';
+    const me = client.player, nm = (n: number) => client.nations[n]?.name ?? '', names = (l: number[]) => l.map(nm).join(', ');
     // Tez yurayotgan o'yinda urush bir necha soniyada hal bo'lib qolmasin: xavf paytida o'zi sekinlashadi
     const slow = () => { if ((client.frame?.speed ?? 1) < 2) return ''; client.speed(1); return " O'yin 1× tezlikka tushdi."; };
     switch (e.k) {
       case 'note': say(NOTE[e.code], true); break;
-      case 'sail': say(`Askarlar yo'lga chiqdi. ${clock(e.sec)} dan keyin qirg'oqqa tushadi.`); break;
+      case 'sail': say(`${e.full ? `Kemaga faqat ${short(e.full)} askar sig'di${e.full <= SHIP.raft ? ", ko'prog'iga port kerak" : ''}.` : "Askarlar yo'lga chiqdi."} ${clock(e.sec)} dan keyin qirg'oqqa tushadi.`, false, e.full ? 6500 : 4200); break;
+      case 'cut': say(e.from !== me ? `${nm(e.from)} qo'shini o'ralib qoldi: oziqsiz tez kamayadi!` : `${e.to ? "Qo'shiningiz" : "Qo'riqchingiz"} shaharlardan uzilib qoldi! Yo'l ochilmasa, ${SUPPLY.grace} soniyadan keyin kamaya boshlaydi.`, e.from === me, 6500); view.current?.ring(e.cell, 0xff7a4d); break;
+      case 'broke': say("Xazina bo'sh: maosh berilmayapti, askar tarqalyapti. Yurishdagi qo'shinni qaytaring.", true, 7000); break;
+      case 'league': say(e.on === me ? `${names(e.crew)} sizga qarshi birlashdi! ${e.sec} soniyadan keyin birga urush ochadi.${slow()}` : `${names(e.crew)} ${client.campName(e.on)}ga qarshi birlashdi.`, e.on === me, 9000); break;
+      case 'leagueEnd': if (e.on === me) say('Sizga qarshi ittifoq tarqaldi.'); else if (e.crew.includes(me)) say(`${nm(e.on)} davlatiga qarshi ittifoq tarqaldi.`); break;
+      case 'betray': if (e.a === me) say(`${nm(e.b)} bilan shartnomani buzdingiz. Buni hamma davlat eslab qoladi.`, true, 6500); break;
+      case 'fallen': setCard(null); setFall(true); client.speed(0); break;
+      case 'rise': say("Eski yurtingizda xalq qo'zg'oldi, davlatingiz tiklandi! Bosqinchilar 3 daqiqa tegmaydi.", false, 9000); view.current?.home(); break;
       case 'plot': say(`${nm(e.by)} ${e.to === me ? 'sizga' : `${nm(e.to)} davlatiga`} hujumga tayyorlanmoqda${e.site ? `, maqsadi: ${SITE_TEXT[e.site][0]}` : ''}. ${e.sec} soniya bor!${e.to === me ? slow() : ''}`, true); break;
       case 'site': if (e.by === me) { say(`${SITE_TEXT[e.kind][0]} sizniki! ${SITE_TEXT[e.kind][2]}`); view.current?.ring(e.cell, 0xffd35c); } else say(`${SITE_TEXT[e.kind][0]} qo'ldan ketdi: endi ${nm(e.by) || 'egasiz'}.`, true); break;
       case 'plotOff': say(`${nm(e.by)} hujum qilish fikridan qaytdi.`); break;
@@ -261,7 +273,7 @@ export function App() {
       case 'war': if (e.b === me) say(`${nm(e.a)} sizga urush ochdi!${client.nations[e.a].minor ? '' : slow()}`, true); else if (e.a === me) say(`${nm(e.b)} bilan urush boshlandi.`); break;
       case 'attacked': if (client.nations[e.by].minor) say(`${nm(e.by)} sizga hujum qilmoqda.`, true); break;
       case 'dead': say(e.by === me ? `${nm(e.n)} taslim bo'ldi va sizga qo'shildi.` : `${nm(e.n)} davlati quladi.`); break;
-      case 'refused': if (e.kind === 'peace' && compact()) say(`${nm(e.a)} hozir sulhga ko'nmadi: u ustun kelyapti.`, true); break;
+      case 'refused': if (e.kind === 'peace' && compact()) say(e.why ? `${nm(e.a)}: ${REFUSED_WHY[e.why].toLowerCase()}.` : `${nm(e.a)} hozir sulhga ko'nmadi: u ustun kelyapti.`, true); break;
       case 'spent': if (spentHints.current++ < 3) say("Askar tugadi, front to'xtadi. Yana kuch yuborish uchun o'sha yerni bosing."); break;
       case 'landed': say("Askarlar qirg'oqqa tushdi."); break;
       case 'city': if (e.owner === me) say('Yangi shaharga asos solindi.'); break;
@@ -353,6 +365,7 @@ export function App() {
   const togglePause = (open: boolean) => {
     setPause(open);
     setHelp(false);
+    setRules(false);
     setAway(false);
     if (open) { oldSpeed.current = client.frame?.speed || 1; client.speed(0); } else client.speed(oldSpeed.current);
   };
@@ -388,11 +401,11 @@ export function App() {
   };
   const toMenu = () => {
     if (started && !client.frame?.over) client.save();
-    setPhase('menu'); setPause(false); setBook(false); setEnd(null); setCard(null); setBuilding(false);
+    setPhase('menu'); setPause(false); setBook(false); setEnd(null); setFall(false); setCard(null); setBuilding(false);
     client.speed(1);
   };
   /** at: saqlangan o'yin necha soniya o'ynalgan. Uzoq o'ynalgan o'yinda ko'rsatma kerak emas */
-  const play = (at = 0) => { setPhase('play'); setEnd(null); setCard(null); setGuide(guideOn() && at < 600 ? 1 : 0); client.speed(1); };
+  const play = (at = 0) => { setPhase('play'); setEnd(null); setFall(false); setCard(null); setGuide(guideOn() && at < 600 ? 1 : 0); client.speed(1); };
   const endGuide = (skipped: boolean) => { setGuide(0); keepGuide(false); if (skipped) say("Ko'rsatmalar yopildi. Ularni menyudagi sozlamalardan qayta yoqish mumkin."); };
   const focus = (id: number) => {
     // Urush bo'lsa, jang joyi, aks holda davlat markazi
@@ -402,6 +415,7 @@ export function App() {
     if (l) view.current?.focus(Math.floor(l.y) * client.world!.w + Math.floor(l.x), Math.max(3.2, view.current.near));
   };
 
+  const keepOn = () => { setFall(false); client.speed(1); };
   const getView = useCallback(() => view.current, []);
   const go = (x: number, y: number) => view.current?.focus(Math.floor(y) * client.world!.w + Math.floor(x), Math.max(4.2, view.current.near));
   const ruins = client.cities.filter((c) => c.ruin && c.owner === client.player);
@@ -434,7 +448,7 @@ export function App() {
         <div className="over">
           {started && <div className="notes"><Offers client={client} />{!pause && <Letter client={client} focus={focus} />}</div>}
           <Toasts list={toasts} />
-          {started && mine?.alive && <Orders client={client} share={share} go={go} focus={focus} recall={recall} />}
+          {started && mine?.alive && <Orders client={client} share={share} go={go} focus={focus} recall={recall} onFall={() => { setFall(true); client.speed(0); }} />}
           {guide > 0 && f && !client.demo && !pause && !book && !end && (started || (spot && client.story?.intro)) && <Guide client={client} view={getView} ui={ui} share={share} building={building} start={spot?.cell ?? -1} step={guide} setStep={setGuide} onEnd={endGuide} target={pinned} />}
         </div>
         {building && <Panel className="pick"><b>Shahar uchun joy tanlang</b><p>O'z yeringizdagi tekis joyni bosing. Bekor qilish uchun tugmani yana bosing.</p></Panel>}
@@ -445,11 +459,12 @@ export function App() {
         {tip && tipAt && !card && <div className="tip" style={{ left: tipAt.x + 14, top: tipAt.y + 16 }}>{tip.text}</div>}
       </>}
       {phase === 'play' && !started && f && !client.demo && <Prologue client={client} />}
-      {phase === 'play' && pause && <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) togglePause(false); }}><Panel className="modal paused" title={help ? "Qanday o'ynaladi" : "O'yin to'xtatildi"} onClose={() => togglePause(false)}>
-        {help ? <><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : <>
+      {phase === 'play' && pause && <div className="veil" onClick={(e) => { if (e.target === e.currentTarget) togglePause(false); }}><Panel className="modal paused" title={help ? "Qanday o'ynaladi" : rules ? 'Yangi qoidalar' : "O'yin to'xtatildi"} onClose={() => togglePause(false)}>
+        {help ? <><Help /><button onClick={() => setHelp(false)}>Orqaga</button></> : rules && f ? <><p>Yoqmaganini o'chirib ko'ring: o'yin shu joydan o'sha qoidasiz davom etadi.</p><Rules off={f.off} set={(off) => client.cmd({ t: 'rules', off })} /><button onClick={() => setRules(false)}>Orqaga</button></> : <>
           {away && <p>Siz sahifadan chiqqaningizda o'yin to'xtadi. Hech narsa o'zgarmadi.</p>}
           <button className="gold" onClick={() => togglePause(false)}>Davom etish</button>
           <button onClick={() => setHelp(true)}>Qanday o'ynaladi</button>
+          {started && <button onClick={() => setRules(true)}>Yangi qoidalar: {RULES.length - (f?.off.length ?? 0)}/{RULES.length} yoqilgan</button>}
           <div className="row">{MANUAL.map((s) => <button key={s} disabled={!started} onClick={() => client.save(s)}>{s}-saqlash</button>)}</div>
           <Volume />
           <button onClick={() => client.setColorful(!client.colorful)}>Ranglar: {client.colorful ? 'har davlat o\'z rangida' : "do'st va dushman"}</button>
@@ -461,6 +476,14 @@ export function App() {
       </Panel></div>}
       {phase === 'play' && book && <StoryBook client={client} close={() => readBook(false)} />}
       {client.busy && phase === 'play' && <div className="busy">Dunyo tayyorlanmoqda…</div>}
+      {phase === 'play' && f?.fall && (fall || f.fall.dead) && !end && !pause && <div className="veil"><Panel className="modal" title={f.fall.dead ? 'Davlatingiz quladi' : 'Davlatingiz qulamoqda'} onClose={f.fall.dead ? undefined : keepOn}>
+        <Scene name="fall" />
+        <p>{f.fall.by ? `Yerlaringizni ${client.nations[f.fall.by].name} bosib oldi, lekin u yerdagi xalq hali bayrog'ingizni saqlab yuribdi.` : "Eski yurtingizda xalq hali bayrog'ingizni saqlab yuribdi."}</p>
+        <button className="gold" onClick={() => { setFall(false); client.cmd({ t: 'rise' }); client.speed(1); }}>Qo'zg'olon ko'tarish</button>
+        <p className="note">Eski poytaxtingiz atrofida yangidan boshlaysiz. Bosqinchilar {RISE.shield / 60} daqiqa tegmaydi. {f.fall.rises > 1 ? `Yana ${f.fall.rises} marta mumkin.` : 'Bu oxirgi imkoniyat.'}</p>
+        {!f.fall.dead && <button onClick={keepOn}>O'zim davom etaman</button>}
+        <button onClick={() => { setFall(false); client.cmd({ t: 'yield' }); }}>Taslim bo'lish</button>
+      </Panel></div>}
       {end && <div className="veil"><Panel className="modal" title={end.win ? "G'alaba!" : 'Mag\'lubiyat'}>
         <Scene name={end.win ? 'victory' : 'defeat'} />
         <p>{end.win ? "Quruqlikning 60% i sizniki. Dunyo sizga bo'ysundi." : end.by && client.live[client.player]?.alive ? `${client.campName(end.by)} quruqlikning 60% ini egalladi.` : `Davlatingiz quladi${end.by ? `, yerlaringiz ${client.nations[end.by].name} qo'lida` : ''}.`}</p>
